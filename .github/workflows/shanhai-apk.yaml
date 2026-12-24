@@ -22,6 +22,7 @@ jobs:
       - name: Generate launcher icons from site logo
         run: |
           curl -fsSL https://shanhai.xyz.ci/assets/logo.png -o /tmp/logo.png
+          pip install pillow
           python3 - <<'PY'
           from PIL import Image
           import os
