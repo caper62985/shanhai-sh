@@ -1,0 +1,73 @@
+name: shanhai-apk
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+permissions:
+  contents: write
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Clone upstream FlClash (pinned) with submodules
+        run: |
+          git config --global url."https://github.com/".insteadOf "git@github.com:"
+          git clone https://github.com/chen08209/FlClash.git app
+          cd app
+          git checkout 3bd22c49e67c1ae805a6278d102bd317435ad844
+          git submodule update --init --recursive
+      - name: Apply Shanhai overlay (v3 UI + branding + JP/KR home-broadband)
+        run: cp -rv overlay/. app/
+      - name: Generate launcher icons from site logo
+        run: |
+          curl -fsSL https://shanhai.xyz.ci/assets/logo.png -o /tmp/logo.png
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+          logo = Image.open('/tmp/logo.png').convert('RGBA')
+          sizes = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
+          for d,s in sizes.items():
+              p=f'app/android/app/src/main/res/mipmap-{d}'
+              os.makedirs(p, exist_ok=True)
+              img=logo.resize((s,s), Image.LANCZOS)
+              img.save(f'{p}/ic_launcher.webp','WEBP')
+              img.save(f'{p}/ic_launcher_round.webp','WEBP')
+          p='app/android/app/src/main/res/drawable-xxxhdpi'
+          os.makedirs(p, exist_ok=True)
+          logo.resize((432,432), Image.LANCZOS).save(f'{p}/shanhai_logo.png')
+          PY
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: '3.50.3'
+      - uses: nttld/setup-ndk@v1
+        id: ndk
+        with:
+          ndk-version: r28c
+      - run: rustup target add aarch64-linux-android
+      - run: flutter pub get
+        working-directory: app
+      - run: dart run tool/package.dart android --arch arm64
+        working-directory: app
+        env:
+          ANDROID_NDK: ${{ steps.ndk.outputs.ndk-path }}
+          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
+      - name: Record build status
+        run: |
+          ls -l app/dist/*.apk
+          md5sum app/dist/*.apk | tee build-status.txt
+          echo "run=${{ github.run_id }} sha=${{ github.sha }}" >> build-status.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: shanhai-apk
+          path: |
+            app/dist/*.apk
+            build-status.txt
