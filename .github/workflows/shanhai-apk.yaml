@@ -22,7 +22,6 @@ jobs:
       - name: Generate launcher icons from site logo
         run: |
           curl -fsSL https://shanhai.xyz.ci/assets/logo.png -o /tmp/logo.png
-          pip install pillow
           python3 - <<'PY'
           from PIL import Image
           import os
@@ -45,6 +44,19 @@ jobs:
       - uses: actions/setup-go@v5
         with:
           go-version: '1.27.3'
+          cache-dependency-path: app/concord/crates/tsnet/go/go.sum
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Fetch CA certificates
+        shell: bash
+        working-directory: app
+        env:
+          CA_BUNDLE: cacert-2026-09-25.pem
+          CA_BUNDLE_SHA256: a41b5d356aea97a529fe27e0f7316d2f9d946d75927476cf9cf1b90637d00505
+        run: |
+          bundle=concord/assets/ca-certificates.crt
+          curl -fsSL --retry 3 -o "$bundle" "https://curl.se/ca/$CA_BUNDLE"
+          echo "$CA_BUNDLE_SHA256  $bundle" | sha256sum -c -
       - uses: subosito/flutter-action@v2
         with:
           channel: stable
@@ -53,10 +65,11 @@ jobs:
         id: ndk
         with:
           ndk-version: r28c
-      - run: rustup target add aarch64-linux-android
+          add-to-path: true
+          link-to-sdk: true
       - run: flutter pub get
         working-directory: app
-      - run: dart run tool/package.dart android --arch arm64
+      - run: dart tool/package.dart android --arch arm64 -v
         working-directory: app
         env:
           ANDROID_NDK: ${{ steps.ndk.outputs.ndk-path }}
