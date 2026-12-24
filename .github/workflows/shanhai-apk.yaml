@@ -62,19 +62,21 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.50.3'
-      - uses: nttld/setup-ndk@v1
-        id: ndk
-        with:
-          ndk-version: r28c
-          add-to-path: true
-          link-to-sdk: true
+      - name: Use runner preinstalled NDK 27.3.13750724
+        working-directory: app
+        run: |
+          ndk_path="${ANDROID_HOME}/ndk/27.3.13750724"
+          test -d "$ndk_path"
+          grep -q '^ndkVersion = "28.2.13676358"$' android/gradle/libs.versions.toml
+          sed -i 's/^ndkVersion = "28.2.13676358"$/ndkVersion = "27.3.13750724"/' android/gradle/libs.versions.toml
+          echo "ANDROID_NDK=$ndk_path" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_HOME=$ndk_path" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=$ndk_path" >> "$GITHUB_ENV"
+          echo "Using NDK at $ndk_path"
       - run: flutter pub get
         working-directory: app
       - run: dart tool/package.dart android --arch arm64 -v
         working-directory: app
-        env:
-          ANDROID_NDK: ${{ steps.ndk.outputs.ndk-path }}
-          ANDROID_NDK_HOME: ${{ steps.ndk.outputs.ndk-path }}
       - name: Record build status
         run: |
           ls -l app/dist/*.apk
