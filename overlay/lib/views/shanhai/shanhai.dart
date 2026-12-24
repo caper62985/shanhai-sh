@@ -6,6 +6,7 @@ import 'dart:convert';
 import 'package:fl_clash/common/common.dart';
 import 'package:fl_clash/views/tools.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,7 +32,26 @@ Widget _box(Widget child, {bool active = false, VoidCallback? onTap}) => Padding
       ),
     );
 
-Widget _page(List<Widget> children) => Material(
+/// Upstream runs PrismApp without Material localizations, so Material
+/// widgets (TextField/FilledButton/...) throw and render as a grey box.
+/// Provide them (plus a dark Theme) for every Shanhai page/dialog.
+Widget _material(Widget child) => Localizations(
+      locale: const Locale('zh'),
+      delegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+      ],
+      child: Theme(
+        data: ThemeData.dark(useMaterial3: true).copyWith(
+          scaffoldBackgroundColor: _bg,
+          colorScheme: const ColorScheme.dark(primary: _green, surface: _card),
+        ),
+        child: child,
+      ),
+    );
+
+Widget _page(List<Widget> children) => _material(Material(
       color: _bg,
       child: SafeArea(
         child: ListView(padding: const EdgeInsets.all(18), children: [
@@ -53,7 +73,7 @@ Widget _page(List<Widget> children) => Material(
           ...children,
         ]),
       ),
-    );
+    ));
 
 /// The first visible selector group is the one the user picks nodes in.
 Group? _mainGroup(List<Group> groups) {
@@ -369,7 +389,7 @@ class _ShanhaiRulesState extends ConsumerState<ShanhaiRules> {
     var region = old?.region ?? '自动优选';
     final ok = await showDialog<bool>(
       context: context,
-      builder: (context) => StatefulBuilder(
+      builder: (context) => _material(StatefulBuilder(
         builder: (context, setLocal) => AlertDialog(
           title: Text(old == null ? '新建分组' : '修改分组'),
           content: SingleChildScrollView(
@@ -395,7 +415,7 @@ class _ShanhaiRulesState extends ConsumerState<ShanhaiRules> {
             TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('保存')),
           ],
         ),
-      ),
+      )),
     );
     final domains = sites.text
         .toLowerCase()
