@@ -1,0 +1,589 @@
+diff --git a/bins/android/Cargo.toml b/bins/android/Cargo.toml
+index 006b98d9..cb0930fd 100644
+--- a/bins/android/Cargo.toml
++++ b/bins/android/Cargo.toml
+@@ -15,8 +15,8 @@ doctest = false
+ 
+ [dependencies]
+ concord-common = { workspace = true, features = ["io"] }
+-concord-embed = { workspace = true }
+-concord-engine = { workspace = true, features = ["script"] }
++concord-embed = { workspace = true, default-features = false, features = ["script"] }
++concord-engine = { workspace = true, default-features = false, features = ["script"] }
+ concord-ffi = { workspace = true }
+ concord-platform = { workspace = true }
+ arc-swap = { workspace = true }
+diff --git a/crates/embed/Cargo.toml b/crates/embed/Cargo.toml
+index 0fbb4ca1..0eb30b58 100644
+--- a/crates/embed/Cargo.toml
++++ b/crates/embed/Cargo.toml
+@@ -11,10 +11,15 @@ repository.workspace = true
+ [lib]
+ doctest = false
+ 
++[features]
++default = ["script", "tailscale"]
++script = ["concord-engine/script"]
++tailscale = ["concord-engine/tailscale"]
++
+ [dependencies]
+ concord-api = { workspace = true }
+ concord-controller = { workspace = true }
+-concord-engine = { workspace = true }
++concord-engine = { workspace = true, default-features = false }
+ concord-ffi = { workspace = true }
+ concord-platform = { workspace = true }
+ concord-rpc = { workspace = true }
+diff --git a/crates/engine/Cargo.toml b/crates/engine/Cargo.toml
+index ba367f08..fcf78a94 100644
+--- a/crates/engine/Cargo.toml
++++ b/crates/engine/Cargo.toml
+@@ -12,9 +12,10 @@ repository.workspace = true
+ doctest = false
+ 
+ [features]
+-default = ["script"]
++default = ["script", "tailscale"]
+ # JavaScript in MITM modules and DNS scripts. A host that leaves it out links no script engine.
+ script = ["concord-mitm/script"]
++tailscale = ["dep:concord-mesh"]
+ test-support = []
+ 
+ [dependencies]
+@@ -24,7 +25,7 @@ concord-dns = { workspace = true }
+ concord-download = { workspace = true }
+ concord-group = { workspace = true }
+ concord-inbound = { workspace = true }
+-concord-mesh = { workspace = true }
++concord-mesh = { workspace = true, optional = true }
+ concord-mitm = { path = "../mitm", default-features = false }
+ concord-net = { workspace = true }
+ concord-platform = { workspace = true }
+diff --git a/crates/engine/src/apply/env.rs b/crates/engine/src/apply/env.rs
+index 2559b851..de9580d4 100644
+--- a/crates/engine/src/apply/env.rs
++++ b/crates/engine/src/apply/env.rs
+@@ -1,20 +1,29 @@
+ use std::sync::Arc;
+ 
+-use concord_common::mesh::{MeshClaims, StateFile, TAILSCALE};
++#[cfg(feature = "tailscale")]
++use concord_common::mesh::StateFile;
++use concord_common::mesh::{MeshClaims, TAILSCALE};
+ use concord_common::{DialEnv, NodeDialer, Outbound, SockOpts};
++#[cfg(feature = "tailscale")]
+ use concord_config::general::General;
++#[cfg(feature = "tailscale")]
+ use concord_config::mesh::TailscaleMesh;
+ use concord_config::{ConfigError, Profile};
+ use concord_dns::Resolver;
+ use concord_group::EnvFactory;
++#[cfg(feature = "tailscale")]
+ use concord_mesh::{SUFFIXES_FILE, StagedToken, TailscaleSpec};
+ use concord_platform::HomeDir;
+ use concord_tls::TrustStore;
+ 
+-use super::{ApplyError, Globals, Shared, sock_opts};
++#[cfg(feature = "tailscale")]
++use super::sock_opts;
++use super::{ApplyError, Globals, Shared};
++#[cfg(feature = "tailscale")]
+ use crate::mesh_state::HomeFile;
+ 
+ pub(super) struct StagedMesh {
++    #[cfg(feature = "tailscale")]
+     token: StagedToken,
+     pub(super) outbound: Arc<dyn Outbound>,
+ }
+@@ -24,6 +33,7 @@ pub(super) type StagedClaims = (Option<StagedMesh>, Option<Arc<dyn MeshClaims>>)
+ /// Validates and stages `mesh.tailscale` claims for the profile being built without disturbing
+ /// the active runtime's claims. Tests using `Engine::with_mesh` may stand in when `mesh.tailscale`
+ /// is absent and a `TAILSCALE` policy is present.
++#[cfg(feature = "tailscale")]
+ pub(super) async fn stage_mesh(
+     shared: &Shared,
+     home: &Arc<HomeDir>,
+@@ -66,6 +76,24 @@ pub(super) async fn stage_mesh(
+     Ok((None, shared.test_mesh.clone().filter(|_| carried)))
+ }
+ 
++#[cfg(not(feature = "tailscale"))]
++pub(super) async fn stage_mesh(
++    shared: &Shared,
++    _home: &Arc<HomeDir>,
++    profile: &Profile,
++    _trust: &TrustStore,
++) -> Result<StagedClaims, ApplyError> {
++    if profile.mesh.tailscale.is_some() {
++        return Err(ApplyError::Config(ConfigError::new(
++            "mesh.tailscale is not available in this build",
++        )));
++    }
++    let carried = profile.proxies.iter().any(|proxy| proxy.name == TAILSCALE)
++        || profile.groups.iter().any(|group| group.name == TAILSCALE);
++    Ok((None, shared.test_mesh.clone().filter(|_| carried)))
++}
++
++#[cfg(feature = "tailscale")]
+ pub(super) fn mesh_sock_opts(general: &General, ts: &TailscaleMesh) -> SockOpts {
+     let mut opts = sock_opts(general);
+     if !ts.interface_name.is_empty() {
+@@ -77,6 +105,7 @@ pub(super) fn mesh_sock_opts(general: &General, ts: &TailscaleMesh) -> SockOpts
+     opts
+ }
+ 
++#[cfg(feature = "tailscale")]
+ pub(super) fn tailscale_spec(
+     shared: &Shared,
+     home: &Arc<HomeDir>,
+@@ -106,6 +135,18 @@ pub(super) fn tailscale_spec(
+     Ok(Some(staged.token.into_spec(env, opts)))
+ }
+ 
++#[cfg(not(feature = "tailscale"))]
++pub(super) fn tailscale_spec(
++    _shared: &Shared,
++    _home: &Arc<HomeDir>,
++    _profile: &Profile,
++    _staged: Option<StagedMesh>,
++    _dns: &Arc<Resolver>,
++    _nodes: Arc<dyn NodeDialer>,
++) -> Result<Option<concord_mesh::TailscaleSpec>, ApplyError> {
++    Ok(None)
++}
++
+ pub(super) fn dial_env(
+     shared: &Shared,
+     globals: &Globals,
+diff --git a/crates/engine/src/engine.rs b/crates/engine/src/engine.rs
+index b4510e47..037fccac 100644
+--- a/crates/engine/src/engine.rs
++++ b/crates/engine/src/engine.rs
+@@ -49,7 +49,7 @@ mod fetch_tests;
+ mod lifecycle;
+ #[cfg(test)]
+ mod lifecycle_tests;
+-#[cfg(test)]
++#[cfg(all(test, feature = "tailscale"))]
+ mod mesh_tests;
+ mod mitm;
+ mod peer_ports;
+diff --git a/crates/engine/src/lib.rs b/crates/engine/src/lib.rs
+index ba3f3883..5653adf0 100644
+--- a/crates/engine/src/lib.rs
++++ b/crates/engine/src/lib.rs
+@@ -11,6 +11,15 @@ mod faults;
+ mod host;
+ mod inbounds;
+ mod lan;
++#[cfg(not(feature = "tailscale"))]
++mod mesh_disabled;
++#[cfg(not(feature = "tailscale"))]
++extern crate self as concord_mesh;
++#[cfg(not(feature = "tailscale"))]
++pub(crate) use mesh_disabled::{
++    Committed, Inbound, Mesh, MeshPlan, ReconcileGoal, ReconcileOutcome, SUFFIXES_FILE,
++    StagedToken, Stale, TailscaleSpec, tailscale_runtime_bytes,
++};
+ #[cfg_attr(
+     not(test),
+     allow(dead_code, reason = "the engine hands it to the network it starts")
+diff --git a/crates/engine/src/mesh_disabled.rs b/crates/engine/src/mesh_disabled.rs
+new file mode 100644
+index 00000000..3b7ecc48
+--- /dev/null
++++ b/crates/engine/src/mesh_disabled.rs
+@@ -0,0 +1,123 @@
++//! Minimal mesh API used by the engine when the Tailscale feature is not linked.
++//! Android builds use this module so ordinary proxy operation remains available without tsnet.
++
++use std::io;
++use std::net::IpAddr;
++use std::sync::Arc;
++
++use async_trait::async_trait;
++use concord_common::mesh::{InboundPorts, MeshControl, MeshPing, MeshStatus};
++use concord_common::{FlowHandler, Tasks};
++use concord_platform::Platform;
++use tokio::sync::watch;
++
++pub const SUFFIXES_FILE: &str = "suffixes.json";
++
++#[derive(Clone, Debug, Default)]
++pub struct TailscaleSpec;
++
++pub struct StagedToken;
++
++pub struct Inbound {
++    pub ports: InboundPorts,
++    pub handler: Arc<dyn FlowHandler>,
++}
++
++pub enum ReconcileGoal {
++    Clear,
++    ConfigureStopped(TailscaleSpec),
++    EnsureRunning(TailscaleSpec),
++    StartCurrent,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Committed {
++    Applied,
++    AppliedWithFault(&'static str),
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum ReconcileOutcome {
++    Applied,
++    AppliedWithFault(&'static str),
++    StaleCandidate,
++}
++
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Stale;
++
++pub struct MeshPlan;
++
++impl MeshPlan {
++    pub fn with_inbound(self, _inbound: Inbound) -> Self {
++        self
++    }
++
++    pub fn apply(self) -> Committed {
++        Committed::Applied
++    }
++}
++
++pub struct Mesh {
++    changes: watch::Sender<u64>,
++}
++
++impl Mesh {
++    pub fn new(_platform: Arc<dyn Platform>, _tasks: Tasks) -> Arc<Self> {
++        let (changes, _) = watch::channel(0);
++        Arc::new(Self { changes })
++    }
++
++    pub async fn prepare(self: &Arc<Self>, _goal: ReconcileGoal) -> Result<MeshPlan, Stale> {
++        Ok(MeshPlan)
++    }
++
++    pub async fn reconcile(self: &Arc<Self>, _goal: ReconcileGoal) -> ReconcileOutcome {
++        ReconcileOutcome::Applied
++    }
++
++    pub fn error(&self) -> Option<String> {
++        None
++    }
++
++    pub fn halt(&self) {}
++
++    pub async fn drained(&self) {}
++}
++
++#[async_trait]
++impl MeshControl for Mesh {
++    async fn status(&self) -> MeshStatus {
++        MeshStatus {
++            state: concord_common::mesh::MeshState::Stopped,
++            ..Default::default()
++        }
++    }
++
++    fn changes(&self) -> watch::Receiver<u64> {
++        self.changes.subscribe()
++    }
++
++    async fn set_exit_node(&self, _exit_node: &str) -> io::Result<()> {
++        Err(unavailable())
++    }
++
++    async fn logout(&self) -> io::Result<()> {
++        Err(unavailable())
++    }
++
++    async fn ping(&self, _peer: IpAddr, _deadline: tokio::time::Instant) -> io::Result<MeshPing> {
++        Err(unavailable())
++    }
++}
++
++pub fn tailscale_runtime_bytes() -> Option<u64> {
++    None
++}
++
++fn unavailable() -> io::Error {
++    io::Error::new(
++        io::ErrorKind::Unsupported,
++        "Tailscale is not included in this build",
++    )
++}
+diff --git a/xtask/src/dist.rs b/xtask/src/dist.rs
+index 062e27e5..f534e3fc 100644
+--- a/xtask/src/dist.rs
++++ b/xtask/src/dist.rs
+@@ -33,7 +33,7 @@ struct Options {
+ #[derive(Debug)]
+ struct Built {
+     core: PathBuf,
+-    library: PathBuf,
++    library: Option<PathBuf>,
+     /// The hash the core was built to demand of the library.
+     pin: Option<String>,
+     easytier: Option<easytier::Plugin>,
+@@ -162,7 +162,11 @@ fn build(workspace: &Path, options: &Options) -> Result<Built, String> {
+         return Err("the release build failed".to_string());
+     }
+     let manifest = workspace.join("bins").join(package).join("Cargo.toml");
+-    let artifacts = artifacts(&String::from_utf8_lossy(&output.stdout), &manifest)?;
++    let artifacts = artifacts(
++        &String::from_utf8_lossy(&output.stdout),
++        &manifest,
++        android(&options.target),
++    )?;
+ 
+     // A binary's dep-info names every local source and every path a build script watches.
+     let this = std::env::current_exe().map_err(|err| format!("xtask's own path: {err}"))?;
+@@ -225,13 +229,13 @@ fn macos_sdk(target: &str) -> Result<Option<OsString>, String> {
+ #[derive(Debug)]
+ struct Artifacts {
+     core: PathBuf,
+-    library: PathBuf,
++    library: Option<PathBuf>,
+     pin: Option<String>,
+     version: String,
+ }
+ 
+-fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
+-    let (mut core, mut library) = (None, None);
++fn artifacts(messages: &str, manifest: &Path, android: bool) -> Result<Artifacts, String> {
++    let (mut core, mut library, mut saw_tsnet) = (None, None, false);
+     for line in messages.lines() {
+         let Ok(message) = serde_json::from_str::<Value>(line) else {
+             continue;
+@@ -257,6 +261,7 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
+                 }
+             }
+             Some("build-script-executed") if id.contains("#concord-tsnet@") => {
++                saw_tsnet = true;
+                 let value = |name: &str| {
+                     let pairs = message["env"].as_array()?;
+                     let found = pairs.iter().find(|pair| pair[0] == name)?;
+@@ -271,8 +276,17 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
+         }
+     }
+     let (core, version) = core.ok_or("cargo reported no core")?;
+-    let (library, pin) = library.ok_or("cargo reported no Tailscale library")?;
+-    let pin = pin.ok_or("the Tailscale build script reported no pin")?;
++    if android && saw_tsnet {
++        return Err("an Android build unexpectedly included concord-tsnet".to_string());
++    }
++    let (library, pin) = match library {
++        Some((library, pin)) => (Some(library), pin),
++        None if android => (None, None),
++        None => return Err("cargo reported no Tailscale library".to_string()),
++    };
++    if !android && pin.is_none() {
++        return Err("the Tailscale build script reported no pin".to_string());
++    }
+     Ok(Artifacts {
+         core,
+         library,
+@@ -374,24 +388,40 @@ fn publish(options: &Options, built: &Built) -> Result<(), String> {
+         Ok::<_, String>((name.to_os_string(), bytes, hash))
+     };
+     let core = stage(&built.core)?;
+-    let library = stage(&built.library)?;
++    let library = built.library.as_deref().map(stage).transpose()?;
+     let plugin = match &built.easytier {
+         Some(plugin) => Some((stage(&plugin.library)?, plugin.pin.as_deref())),
+         None => None,
+     };
+     let android = android(&options.target);
+-    check_pin(
+-        android,
+-        "Tailscale",
+-        built.pin.as_deref(),
+-        &library.2,
+-        &core.1,
+-    )?;
++    if android {
++        if library.is_some() || built.pin.is_some() {
++            return Err("an Android build unexpectedly included Tailscale artifacts".to_string());
++        }
++    } else {
++        let library = library
++            .as_ref()
++            .ok_or("a desktop build produced no Tailscale library")?;
++        check_pin(
++            false,
++            "Tailscale",
++            built.pin.as_deref(),
++            &library.2,
++            &core.1,
++        )?;
++    }
+     if let Some((plugin, pin)) = &plugin {
+         check_pin(android, "EasyTier", *pin, &plugin.2, &core.1)?;
+     }
+     let staged_plugin = plugin.as_ref().map(|(plugin, _)| plugin);
+-    for (name, bytes, _) in [&core, &library].into_iter().chain(staged_plugin) {
++    let mut staged_files = vec![&core];
++    if let Some(library) = &library {
++        staged_files.push(library);
++    }
++    if let Some(plugin) = staged_plugin {
++        staged_files.push(plugin);
++    }
++    for (name, bytes, _) in staged_files {
+         let destination = out.join(name);
+         let staged = staging.join(name);
+         // An unchanged file keeps its modification time, so the host sees nothing new.
+@@ -407,16 +437,18 @@ fn publish(options: &Options, built: &Built) -> Result<(), String> {
+         "target": options.target,
+         "version": built.version,
+         "core": { "file": name(&core.0), "sha256": core.2 },
+-        "tsnet": {
+-            "file": name(&library.0),
+-            "sha256": library.2,
+-            "pinned": built.pin.is_some(),
+-        },
+         "inputs": {
+             "files": listed(&built.inputs.files)?,
+             "directories": listed(&built.inputs.directories)?,
+         },
+     });
++    if let Some(library) = &library {
++        content["tsnet"] = json!({
++            "file": name(&library.0),
++            "sha256": library.2,
++            "pinned": built.pin.is_some(),
++        });
++    }
+     if let Some((plugin, pin)) = &plugin {
+         content["easytier"] = json!({
+             "file": name(&plugin.0),
+diff --git a/xtask/src/dist/tests.rs b/xtask/src/dist/tests.rs
+index c7a78d2f..4d987ef7 100644
+--- a/xtask/src/dist/tests.rs
++++ b/xtask/src/dist/tests.rs
+@@ -30,7 +30,7 @@ fn built_with(dir: &Path, pin: Option<String>, plugin_pin: Option<String>, core:
+     inputs.directories.insert(dir.to_path_buf());
+     Built {
+         core: dir.join("concord"),
+-        library: dir.join("libconcord_tsnet.so"),
++        library: Some(dir.join("libconcord_tsnet.so")),
+         pin,
+         easytier: Some(easytier::Plugin {
+             library: dir.join("libconcord_easytier.so"),
+@@ -186,17 +186,34 @@ fn a_pin_that_does_not_fit_the_target_is_refused() {
+     };
+     let library = Some(hash("library"));
+     publish_to("aarch64-apple-darwin", library.clone()).unwrap();
+-    publish_to("armv7-linux-androideabi", None).unwrap();
+-    assert_eq!(manifest(&out)["tsnet"]["pinned"], false);
+     for (target, pin) in [
+         ("aarch64-apple-darwin", Some(OTHER_PIN.to_string())),
+         ("aarch64-apple-darwin", None),
+-        ("armv7-linux-androideabi", library),
+     ] {
+         assert!(publish_to(target, pin.clone()).is_err(), "{target} {pin:?}");
+     }
+ }
+ 
++#[test]
++fn an_android_distribution_omits_tailscale_artifacts_and_manifest_entry() {
++    let temp = tempfile::tempdir().unwrap();
++    let out = temp.path().join("out");
++    fs::create_dir_all(&out).unwrap();
++    let options = Options {
++        easytier: false,
++        ..options(&out, "aarch64-linux-android")
++    };
++    let mut built = built(temp.path(), None);
++    built.library = None;
++    built.easytier = None;
++    publish(&options, &built).unwrap();
++    let found = manifest(&out);
++    assert_eq!(found["core"]["file"], "concord");
++    assert_eq!(found.get("tsnet"), None);
++    assert!(!out.join("libconcord_tsnet.so").exists());
++    assert!(!out.join("libconcord_easytier.so").exists());
++}
++
+ #[test]
+ fn a_core_that_does_not_hold_both_pins_is_refused() {
+     let temp = tempfile::tempdir().unwrap();
+@@ -241,7 +258,7 @@ fn a_build_that_fails_leaves_no_manifest() {
+ }
+ 
+ #[test]
+-fn the_core_and_library_are_taken_from_cargo_messages() {
++fn desktop_core_and_tailscale_library_are_taken_from_cargo_messages() {
+     let message = |value: Value| value.to_string();
+     let script = |pin: &str| {
+         message(json!({
+@@ -256,21 +273,21 @@ fn the_core_and_library_are_taken_from_cargo_messages() {
+     };
+     let core = message(json!({
+         "reason": "compiler-artifact",
+-        "package_id": "path+file:///w/bins/android#concord-android@0.2.0",
+-        "manifest_path": "/w/bins/android/Cargo.toml",
++        "package_id": "path+file:///w/bins/desktop#concord-desktop@0.2.0",
++        "manifest_path": "/w/bins/desktop/Cargo.toml",
+         "target": { "name": "concord" },
+         "filenames": ["/t/release/libconcord.rlib", "/t/release/libconcord.so"],
+         "executable": null,
+     }));
+-    let manifest = Path::new("/w/bins/android/Cargo.toml");
+-    let found = artifacts(&[script(""), core.clone()].join("\n"), manifest).unwrap();
++    let manifest = Path::new("/w/bins/desktop/Cargo.toml");
++    let found = artifacts(&[script(""), core.clone()].join("\n"), manifest, false).unwrap();
+     assert_eq!(found.core, Path::new("/t/release/libconcord.so"));
+     assert_eq!(
+-        found.library,
+-        Path::new("/t/build/tsnet/out/libconcord_tsnet.so")
++        found.library.as_deref(),
++        Some(Path::new("/t/build/tsnet/out/libconcord_tsnet.so"))
+     );
+     assert_eq!((found.version.as_str(), found.pin), ("0.2.0", None));
+-    let pinned = artifacts(&[script("ab12"), core.clone()].join("\n"), manifest).unwrap();
++    let pinned = artifacts(&[script("ab12"), core.clone()].join("\n"), manifest, false).unwrap();
+     assert_eq!(pinned.pin.as_deref(), Some("ab12"));
+     let silent = json!({
+         "reason": "build-script-executed",
+@@ -278,8 +295,33 @@ fn the_core_and_library_are_taken_from_cargo_messages() {
+         "out_dir": "/t/build/tsnet/out",
+         "env": [["CONCORD_TSNET_LIBRARY", "libconcord_tsnet.so"]],
+     });
+-    assert!(artifacts(&[silent.to_string(), core].join("\n"), manifest).is_err());
+-    assert!(artifacts("", manifest).is_err());
++    assert!(artifacts(&[silent.to_string(), core].join("\n"), manifest, false).is_err());
++    assert!(artifacts("", manifest, false).is_err());
++}
++
++#[test]
++fn android_cargo_messages_reject_tsnet_and_allow_core_only() {
++    let message = |value: Value| value.to_string();
++    let core = message(json!({
++        "reason": "compiler-artifact",
++        "package_id": "path+file:///w/bins/android#concord-android@0.2.0",
++        "manifest_path": "/w/bins/android/Cargo.toml",
++        "target": { "name": "concord" },
++        "filenames": ["/t/release/libconcord.rlib", "/t/release/libconcord.so"],
++        "executable": null,
++    }));
++    let manifest = Path::new("/w/bins/android/Cargo.toml");
++    let found = artifacts(&core, manifest, true).unwrap();
++    assert_eq!(found.core, Path::new("/t/release/libconcord.so"));
++    assert!(found.library.is_none());
++    assert!(found.pin.is_none());
++    let tsnet = json!({
++        "reason": "build-script-executed",
++        "package_id": "path+file:///w/crates/tsnet#concord-tsnet@0.1.0",
++        "out_dir": "/t/build/tsnet/out",
++        "env": [["CONCORD_TSNET_LIBRARY", "libconcord_tsnet.so"]],
++    });
++    assert!(artifacts(&[tsnet.to_string(), core].join("\n"), manifest, true).is_err());
+ }
+ 
+ #[cfg(unix)]

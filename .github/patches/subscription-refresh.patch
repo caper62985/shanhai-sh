@@ -1,0 +1,301 @@
+--- a/lib/providers/actions/profiles.dart
++++ b/lib/providers/actions/profiles.dart
+@@ -3,6 +3,10 @@
+ @Riverpod(keepAlive: true)
+ class ProfilesAction extends _$ProfilesAction {
+   CoreController get _core => ref.read(coreHandlerProvider);
++  final _profileRefreshes =
++      <({int id, String url}), ({bool ifMissing, Future<Profile?> future})>{};
++  final _profileUpdates =
++      <({int id, String url}), ({bool ifMissing, Future<Profile?> future})>{};
+ 
+   Future<String?> _validateProfile(String path, String key) =>
+       _core.validateProfile(path, key);
+@@ -151,6 +155,28 @@
+     dialogs.showFailures(failures);
+   }
+ 
++  /// Checks the active URL profile on launch/resume, even when its regular
++  /// update interval has not elapsed yet.
++  Future<void> refreshCurrentProfile() async {
++    final profile = ref
++        .read(profilesProvider)
++        .getProfile(ref.read(currentProfileIdProvider));
++    if (profile == null ||
++        profile.type != ProfileType.url ||
++        !profile.autoUpdate) {
++      return;
++    }
++    try {
++      await updateProfile(profile);
++    } catch (error) {
++      commonPrint.log(
++        'active profile refresh failed for ${profile.realLabel}: '
++        '${compactError(error)}',
++        logLevel: LogLevel.warning,
++      );
++    }
++  }
++
+   Future<void> saveProfile(Profile profile) {
+     ref.read(profilesProvider.notifier).put(profile);
+     return updateProfile(profile);
+@@ -175,6 +201,35 @@
+ 
+   /// Null, nothing written, once [profile] is gone or reads from another URL.
+   Future<Profile?> _refresh(Profile profile, {bool ifMissing = false}) async {
++    final key = (id: profile.id, url: profile.url);
++    final active = _profileRefreshes[key];
++    if (active != null) {
++      if (ifMissing || !active.ifMissing) return active.future;
++      try {
++        final refreshed = await active.future;
++        if (refreshed != null) return refreshed;
++      } on Object {
++        // A forced refresh gets its own chance after conditional restore fails.
++      }
++    }
++    late Future<Profile?> refresh;
++    refresh = (() async {
++      try {
++        return await _refreshOnce(profile, ifMissing: ifMissing);
++      } finally {
++        if (identical(_profileRefreshes[key]?.future, refresh)) {
++          _profileRefreshes.remove(key);
++        }
++      }
++    })();
++    _profileRefreshes[key] = (ifMissing: ifMissing, future: refresh);
++    return refresh;
++  }
++
++  Future<Profile?> _refreshOnce(
++    Profile profile, {
++    bool ifMissing = false,
++  }) async {
+     final keys = ref.read(updatingKeysProvider.notifier);
+     final operation = keys.start(profile.updatingKey);
+     bool isCurrent() =>
+@@ -207,25 +262,55 @@
+ 
+   /// [ifMissing] leaves a profile alone that has its config by now.
+   Future<void> updateProfile(Profile profile, {bool ifMissing = false}) async {
+-    final newProfile = await _refresh(profile, ifMissing: ifMissing);
+-    if (newProfile == null) return;
+-    if (profile.id == ref.read(currentProfileIdProvider)) {
+-      ref
+-          .read(setupActionProvider.notifier)
+-          .applyProfileDebounce(silence: true);
+-    } else {
+-      final label = ref
+-          .read(profilesProvider.notifier)
+-          .labeled(newProfile)
+-          .realLabel;
+-      unawaited(
+-        ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
+-          ProviderKind.proxy,
+-          {label},
+-          force: true,
+-        ),
+-      );
+-    }
++    await _updateProfile(profile, ifMissing: ifMissing);
++  }
++
++  Future<Profile?> _updateProfile(
++    Profile profile, {
++    bool ifMissing = false,
++  }) async {
++    final key = (id: profile.id, url: profile.url);
++    final active = _profileUpdates[key];
++    if (active != null) {
++      if (ifMissing || !active.ifMissing) return active.future;
++      try {
++        final refreshed = await active.future;
++        if (refreshed != null) return refreshed;
++      } on Object {
++        // A forced update retries if the conditional restore failed.
++      }
++    }
++    late Future<Profile?> update;
++    update = (() async {
++      try {
++        final newProfile = await _refresh(profile, ifMissing: ifMissing);
++        if (newProfile == null) return null;
++        if (profile.id == ref.read(currentProfileIdProvider)) {
++          ref
++              .read(setupActionProvider.notifier)
++              .applyProfileDebounce(silence: true);
++        } else {
++          final label = ref
++              .read(profilesProvider.notifier)
++              .labeled(newProfile)
++              .realLabel;
++          unawaited(
++            ref.read(clashProvidersActionProvider.notifier).applyIfReferenced(
++              ProviderKind.proxy,
++              {label},
++              force: true,
++            ),
++          );
++        }
++        return newProfile;
++      } finally {
++        if (identical(_profileUpdates[key]?.future, update)) {
++          _profileUpdates.remove(key);
++        }
++      }
++    })();
++    _profileUpdates[key] = (ifMissing: ifMissing, future: update);
++    return update;
+   }
+ 
+   Future<void> addProfileFormFile() async {
+--- a/lib/bootstrap.dart
++++ b/lib/bootstrap.dart
+@@ -192,6 +192,11 @@
+     }
+     if (!_bootDecision.isDegraded) {
+       unawaited(_container.read(resourcesActionProvider.notifier).autoUpdate());
++      unawaited(
++        _container
++            .read(profilesActionProvider.notifier)
++            .refreshCurrentProfile(),
++      );
+     }
+     await bootGuard.markRunning();
+     unawaited(_container.read(locationPermissionsProvider.notifier).refresh());
+--- a/lib/manager/app_manager.dart
++++ b/lib/manager/app_manager.dart
+@@ -108,6 +108,9 @@
+   Future<void> didChangeAppLifecycleState(AppLifecycleState state) async {
+     _updateVisible(state);
+     if (state == AppLifecycleState.resumed) {
++      unawaited(
++        ref.read(profilesActionProvider.notifier).refreshCurrentProfile(),
++      );
+       unawaited(ref.read(locationPermissionsProvider.notifier).refresh());
+       // A certificate removed meanwhile stops decryption before the next start.
+       if (ref.read(patchClashConfigProvider).mitm.enable) {
+--- a/test/providers/resource_refresh_test.dart
++++ b/test/providers/resource_refresh_test.dart
+@@ -16,6 +16,7 @@
+ import 'package:mocktail/mocktail.dart';
+ import 'package:path/path.dart' show join;
+ import 'package:riverpod/riverpod.dart';
++import 'package:yaml/yaml.dart';
+ 
+ import '../helpers/app_paths.dart';
+ import '../helpers/core_mocks.dart';
+@@ -86,6 +87,7 @@
+         setupActionProvider.overrideWith(() => setup),
+       ],
+     );
++    container.listen(currentProfileIdProvider, (_, _) {});
+     addTearDown(container.dispose);
+     globalState.container = container;
+     container.listen(patchClashConfigProvider, (_, _) {});
+@@ -424,6 +426,103 @@
+     });
+ 
+     Profile? saved() => container.read(profilesProvider).getProfile(remote.id);
++
++    String proxyYaml(int count) => [
++      'proxies:',
++      for (var index = 1; index <= count; index++) ...[
++        '  - name: Node-$index',
++        '    type: socks5',
++        '    server: node-$index.example.com',
++        '    port: 1080',
++      ],
++    ].join('\n');
++
++    test(
++      'refreshes a recent active subscription in place from 9 to 16 nodes',
++      () async {
++        final lastChecked = DateTime.now();
++        const overrides = ProfileOverrides(
++          tun: ProfileTun(mtu: 1400),
++          tunOverrideKeys: {TunOverrideKey.mtu},
++        );
++        final kept = remote.copyWith(
++          label: 'Pinned subscription',
++          currentGroupName: 'My group',
++          lastUpdateDate: lastChecked,
++          autoUpdateDuration: const Duration(days: 1),
++          selectedMap: const {'GLOBAL': 'Preferred node'},
++          unfoldSet: const {'My group'},
++          trustInbounds: true,
++          exitTargets: const {'GLOBAL': 'DIRECT'},
++          overrides: overrides,
++        );
++        profiles.put(kept);
++        await store.profilesDao.putAll([kept.toCompanion()]);
++        await file.writeAsString(proxyYaml(9));
++        bodies['u'] = proxyYaml(16);
++        final rule = Rule.parse('DOMAIN,kept.example,DIRECT', id: 9001);
++        await store.rulesDao.putRule(rule, profileId: kept.id);
++        container.read(currentProfileIdProvider.notifier).value = kept.id;
++        final profileCount = container.read(profilesProvider).length;
++
++        await action.refreshCurrentProfile();
++
++        final config = loadYaml(await file.readAsString()) as YamlMap;
++        final updated = saved()!;
++        expect(requests, ['u']);
++        expect(config['proxies'], hasLength(16));
++        expect(container.read(profilesProvider), hasLength(profileCount));
++        expect(
++          container
++              .read(profilesProvider)
++              .where((item) => item.url == kept.url),
++          hasLength(1),
++        );
++        expect(updated.id, kept.id);
++        expect(updated.lastUpdateDate!.isAfter(lastChecked), isTrue);
++        expect(updated.label, kept.label);
++        expect(updated.currentGroupName, kept.currentGroupName);
++        expect(updated.autoUpdate, kept.autoUpdate);
++        expect(updated.autoUpdateDuration, kept.autoUpdateDuration);
++        expect(updated.selectedMap, kept.selectedMap);
++        expect(updated.unfoldSet, kept.unfoldSet);
++        expect(updated.trustInbounds, kept.trustInbounds);
++        expect(updated.exitTargets, kept.exitTargets);
++        expect(updated.overrides, kept.overrides);
++        expect(
++          (await store.rulesDao.queryProfileRules(kept.id).get()).map(
++            (item) => item.rawValue,
++          ),
++          ['DOMAIN,kept.example,DIRECT'],
++        );
++        expect(setup.applies, 1);
++      },
++    );
++
++    test('coalesces concurrent requests for the same profile URL', () async {
++      container.read(currentProfileIdProvider.notifier).value = remote.id;
++      await Future.wait([
++        action.updateProfile(remote),
++        action.updateProfile(remote),
++      ]);
++
++      expect(requests, ['u']);
++      expect(setup.applies, 1);
++    });
++
++    test(
++      'a conditional restore cannot suppress a concurrent full refresh',
++      () async {
++        container.read(currentProfileIdProvider.notifier).value = remote.id;
++        await Future.wait([
++          action.restoreFile(remote),
++          action.updateProfile(remote),
++        ]);
++
++        expect(requests, ['u']);
++        expect(setup.applies, 1);
++      },
++    );
+ 
+     test('a pending download validates with the current Core', () async {
+       final previous = mocks;
