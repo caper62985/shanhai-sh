@@ -46,9 +46,9 @@ jobs:
 
           gradle_path = Path('android/app/build.gradle.kts')
           lines = gradle_path.read_text().splitlines()
-          matches = [i for i, line in enumerate(lines) if 'applicationId' in line and '=' in line]
+          matches = [i for i, line in enumerate(lines) if re.match(r'^\s*applicationId\s*=', line)]
           if len(matches) != 1:
-              raise SystemExit('Could not find one Android applicationId')
+            raise SystemExit('Could not find one Android applicationId')
           index = matches[0]
           indent = lines[index].split('applicationId', 1)[0]
           lines[index] = indent + 'applicationId = "ci.xyz.shanhai.app"'
