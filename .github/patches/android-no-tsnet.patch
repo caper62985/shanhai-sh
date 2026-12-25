@@ -591,3 +591,32 @@ index c7a78d2f..4d987ef7 100644
  }
  
  #[cfg(unix)]
+
+diff --git a/.agents/commands.md b/.agents/commands.md
+index fdfedd35..fe39b9c4 100644
+--- a/.agents/commands.md
++++ b/.agents/commands.md
+@@ -93,2 +93,2 @@ Size every run to the change; no review round runs the full gate.
+-  for crate in concord-common concord-engine concord-mitm; do
++  for crate in concord-common concord-embed concord-engine concord-mitm; do
+     cargo clippy -p "$crate" --no-default-features --all-targets -- -D warnings
+diff --git a/.github/workflows/ci.yaml b/.github/workflows/ci.yaml
+index 0c2c2397..e0c882a6 100644
+--- a/.github/workflows/ci.yaml
++++ b/.github/workflows/ci.yaml
+@@ -75,2 +75,2 @@ jobs:
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
+@@ -127,2 +127,2 @@ jobs:
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo test -p "$crate" --no-default-features --locked
+diff --git a/.github/workflows/toolchain-drift.yaml b/.github/workflows/toolchain-drift.yaml
+index e500063e..d041099f 100644
+--- a/.github/workflows/toolchain-drift.yaml
++++ b/.github/workflows/toolchain-drift.yaml
+@@ -52,2 +52,2 @@ jobs:
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
