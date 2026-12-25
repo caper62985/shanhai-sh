@@ -368,7 +368,7 @@ index 062e27e5..f534e3fc 100644
                  let value = |name: &str| {
                      let pairs = message["env"].as_array()?;
                      let found = pairs.iter().find(|pair| pair[0] == name)?;
-@@ -271,8 +276,17 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
+@@ -271,11 +276,20 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
          }
      }
      let (core, version) = core.ok_or("cargo reported no core")?;
@@ -388,6 +388,10 @@ index 062e27e5..f534e3fc 100644
      Ok(Artifacts {
          core,
          library,
+-        pin: Some(pin).filter(|pin| !pin.is_empty()),
++        pin: pin.filter(|pin| !pin.is_empty()),
+         version,
+     })
 @@ -374,24 +388,40 @@ fn publish(options: &Options, built: &Built) -> Result<(), String> {
          Ok::<_, String>((name.to_os_string(), bytes, hash))
      };
