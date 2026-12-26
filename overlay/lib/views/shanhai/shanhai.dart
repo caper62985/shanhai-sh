@@ -191,23 +191,51 @@ class ShanhaiNodes extends ConsumerWidget {
         if (g.type == GroupType.URLTest) g.name,
     };
     final auto = group.all.where((p) => autoNames.contains(p.name)).firstOrNull;
-    // Keep real proxies from every region. The old Shanhai screen collapsed
-    // each region into a single card and silently omitted names outside the
-    // six hard-coded region patterns, making a 16-node subscription appear
-    // incomplete. Strategy groups and Clash built-ins are not selectable nodes.
-    final nodes = group.all
-        .where((p) =>
-            !groups.any((g) => g.name == p.name) &&
+    // Collect proxies from the selected group and its referenced selector
+    // groups. Some subscriptions put part of their nodes behind nested
+    // selectors, so reading only group.all can hide otherwise usable nodes.
+    final groupNames = {for (final g in groups) g.name};
+    Group? groupForNode(String name) => groups
+        .where(
+          (g) =>
+              g.type == GroupType.Selector &&
+              g.hidden != true &&
+              group.all.any((p) => p.name == g.name) &&
+              g.all.any((p) => p.name == name),
+        )
+        .firstOrNull;
+    final allByName = <String, Proxy>{};
+    for (final g in [group, ...groups]) {
+      for (final p in g.all) {
+        if (!groupNames.contains(p.name) &&
             p.name != 'DIRECT' &&
-            p.name != 'REJECT')
+            p.name != 'REJECT') {
+          allByName.putIfAbsent(p.name, () => p);
+        }
+      }
+    }
+    final nodes = allByName.values
+        .where(
+          (p) =>
+              group.all.any((member) => member.name == p.name) ||
+              groupForNode(p.name) != null,
+        )
         .toList();
     int? delayOf(Proxy p) {
       final d = ref.watch(delayProvider(proxyName: p.name, testUrl: group.testUrl));
       return d != null && d > 0 ? d : null;
     }
 
-    void select(String name) =>
-        ref.read(proxiesActionProvider.notifier).changeProxyDebounce(group.name, name);
+    Future<void> select(String name) async {
+      final action = ref.read(proxiesActionProvider.notifier);
+      final nested = groupForNode(name);
+      if (nested == null) {
+        action.changeProxyDebounce(group.name, name);
+      } else {
+        await action.changeProxy(groupName: nested.name, proxyName: name);
+        await action.changeProxy(groupName: group.name, proxyName: nested.name);
+      }
+    }
 
     final cards = <Widget>[];
     final displayedNames = <String>{};
