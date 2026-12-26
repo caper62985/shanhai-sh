@@ -8,6 +8,7 @@ permissions:
 jobs:
   apk:
     runs-on: ubuntu-latest
+    timeout-minutes: 360
     steps:
       - uses: actions/checkout@v4
       - name: Clone upstream FlClash (pinned) with submodules
@@ -64,6 +65,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-linux-android
+      - name: Cache Rust Android build artifacts
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: app/concord -> target
+          shared-key: shanhai-0417-android
       - uses: gradle/actions/setup-gradle@v6
       - name: Fetch CA certificates
         shell: bash
