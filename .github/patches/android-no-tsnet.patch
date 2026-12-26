@@ -65,7 +65,7 @@ diff --git a/crates/config/src/share_link/tests.rs b/crates/config/src/share_lin
 index 28846bfa..f919bb2f 100644
 --- a/crates/config/src/share_link/tests.rs
 +++ b/crates/config/src/share_link/tests.rs
-@@ -375,6 +375,30 @@ fn subscriptions_dedupe_names_and_accept_base64() {
+@@ -375,6 +375,47 @@ fn subscriptions_dedupe_names_and_accept_base64() {
      assert!(decode_subscription("nothing here").is_err());
  }
  
@@ -91,6 +91,21 @@ index 28846bfa..f919bb2f 100644
 +    assert_eq!(base64.len(), 16);
 +    assert_eq!(base64[0]["server"], "node-0.example");
 +    assert_eq!(base64[15]["server"], "node-15.example");
++}
++
++#[test]
++fn same_entry_domain_does_not_collapse_distinct_subscription_nodes() {
++    let text = [
++        "vless://uuid-jp-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Japan-A",
++        "vless://uuid-jp-b@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Japan-B",
++        "vless://uuid-sg-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Singapore-A",
++        "vless://uuid-sg-b@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Singapore-B",
++        "vless://uuid-hk-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Hong-Kong-A",
++    ]
++    .join("\\n");
++    let proxies = decode_subscription(text).unwrap();
++    assert_eq!(proxies.len(), 5);
++    assert!(proxies.iter().all(|proxy| proxy["server"] == "8586ai.com"));
 +}
 +
  const GBK_COMMENT: &[u8] = b"# \xb6\xa9\xd4\xc4\xd0\xc5\xcf\xa2\n";
