@@ -4,6 +4,7 @@ import 'package:fl_clash/providers/providers.dart';
 import 'dart:convert';
 
 import 'package:fl_clash/common/common.dart';
+import 'package:fl_clash/common/shanhai_node_tree.dart';
 import 'package:fl_clash/views/tools.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
@@ -191,21 +192,19 @@ class ShanhaiNodes extends ConsumerWidget {
         if (g.type == GroupType.URLTest) g.name,
     };
     final auto = group.all.where((p) => autoNames.contains(p.name)).firstOrNull;
-    // Collect proxies from the selected group and its referenced selector
-    // groups. Some subscriptions put part of their nodes behind nested
-    // selectors, so reading only group.all can hide otherwise usable nodes.
+    // Traverse every reachable selector, not just one nested level.
+    // Membership is resolved by node/group name; server and servername are
+    // deliberately never used as deduplication keys.
     final groupNames = {for (final g in groups) g.name};
-    Group? groupForNode(String name) => groups
-        .where(
-          (g) =>
-              g.type == GroupType.Selector &&
-              g.hidden != true &&
-              group.all.any((p) => p.name == g.name) &&
-              g.all.any((p) => p.name == name),
-        )
-        .firstOrNull;
+    final selectorNames = {
+      for (final g in groups)
+        if (g.type == GroupType.Selector && g.hidden != true) g.name,
+    };
+    final groupMembers = {
+      for (final g in groups) g.name: [for (final p in g.all) p.name],
+    };
     final allByName = <String, Proxy>{};
-    for (final g in [group, ...groups]) {
+    for (final g in groups) {
       for (final p in g.all) {
         if (!groupNames.contains(p.name) &&
             p.name != 'DIRECT' &&
@@ -214,12 +213,14 @@ class ShanhaiNodes extends ConsumerWidget {
         }
       }
     }
-    final nodes = allByName.values
-        .where(
-          (p) =>
-              group.all.any((member) => member.name == p.name) ||
-              groupForNode(p.name) != null,
-        )
+    final nodeNames = collectSelectableNodeNames(
+      root: group.name,
+      groupMembers: groupMembers,
+      selectorGroups: selectorNames,
+    );
+    final nodes = nodeNames
+        .map((name) => allByName[name])
+        .whereType<Proxy>()
         .toList();
     int? delayOf(Proxy p) {
       final d = ref.watch(delayProvider(proxyName: p.name, testUrl: group.testUrl));
@@ -227,13 +228,17 @@ class ShanhaiNodes extends ConsumerWidget {
     }
 
     Future<void> select(String name) async {
+      final path = selectorPathForNode(
+        root: group.name,
+        node: name,
+        groupMembers: groupMembers,
+        selectorGroups: selectorNames,
+      );
+      if (path == null || path.isEmpty) return;
       final action = ref.read(proxiesActionProvider.notifier);
-      final nested = groupForNode(name);
-      if (nested == null) {
-        action.changeProxyDebounce(group.name, name);
-      } else {
-        await action.changeProxy(groupName: nested.name, proxyName: name);
-        await action.changeProxy(groupName: group.name, proxyName: nested.name);
+      for (var i = path.length - 1; i >= 0; i--) {
+        final target = i == path.length - 1 ? name : path[i + 1];
+        await action.changeProxy(groupName: path[i], proxyName: target);
       }
     }
 
