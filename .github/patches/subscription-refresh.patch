@@ -4082,7 +4082,7 @@ diff --git a/lib/views/dashboard/widgets/live_status.dart b/lib/views/dashboard/
 index ad56ef57..4e864607 100644
 --- a/lib/views/dashboard/widgets/live_status.dart
 +++ b/lib/views/dashboard/widgets/live_status.dart
-@@ -112,12 +112,13 @@ typedef WatchStatuses = List<LiveStatus> Function(WidgetRef ref);
+@@ -112,12 +112,12 @@ typedef WatchStatuses = List<LiveStatus> Function(WidgetRef ref);
  
  typedef LiveStatusSource = ({WatchStatuses watch, List<LiveStatus> previews});
  
