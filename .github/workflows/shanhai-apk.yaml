@@ -110,6 +110,28 @@ jobs:
           fi
           cargo check --locked -p concord-engine --target x86_64-unknown-linux-gnu --no-default-features --features script
           cargo test --locked -p xtask --target x86_64-unknown-linux-gnu
+      - name: Reclaim CI-only Cargo and Android image space
+        working-directory: app/concord
+        shell: bash
+        run: |
+          set -euo pipefail
+          echo 'Disk before cleanup:'
+          df -h .
+          du -sh target 2>/dev/null || true
+          cargo clean --target x86_64-unknown-linux-gnu
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk_root"
+          test -d "$sdk_root/ndk/28.2.13676358"
+          for candidate in "$sdk_root"/ndk/*; do
+            [ -d "$candidate" ] || continue
+            [ "$(basename "$candidate")" = "28.2.13676358" ] || sudo rm -rf "$candidate"
+          done
+          sudo rm -rf "$sdk_root/emulator" "$sdk_root/system-images"
+          echo 'Disk after cleanup:'
+          df -h .
+      - name: Install app-pinned Rust 1.99.0 for native asset hooks
+        working-directory: app/plugins/native/rust
+        run: rustup toolchain install 1.99.0 --profile minimal --target x86_64-unknown-linux-gnu,aarch64-linux-android
       - run: flutter pub get
         working-directory: app
       - name: Run Shanhai Dart regressions
