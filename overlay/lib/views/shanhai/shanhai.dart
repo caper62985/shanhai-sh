@@ -191,7 +191,16 @@ class ShanhaiNodes extends ConsumerWidget {
         if (g.type == GroupType.URLTest) g.name,
     };
     final auto = group.all.where((p) => autoNames.contains(p.name)).firstOrNull;
-    final nodes = group.all.where((p) => !groups.any((g) => g.name == p.name)).toList();
+    // Keep real proxies from every region. The old Shanhai screen collapsed
+    // each region into a single card and silently omitted names outside the
+    // six hard-coded region patterns, making a 16-node subscription appear
+    // incomplete. Strategy groups and Clash built-ins are not selectable nodes.
+    final nodes = group.all
+        .where((p) =>
+            !groups.any((g) => g.name == p.name) &&
+            p.name != 'DIRECT' &&
+            p.name != 'REJECT')
+        .toList();
     int? delayOf(Proxy p) {
       final d = ref.watch(delayProvider(proxyName: p.name, testUrl: group.testUrl));
       return d != null && d > 0 ? d : null;
@@ -201,30 +210,79 @@ class ShanhaiNodes extends ConsumerWidget {
         ref.read(proxiesActionProvider.notifier).changeProxyDebounce(group.name, name);
 
     final cards = <Widget>[];
+    final displayedNames = <String>{};
     for (final (flag, label, pattern) in _regions) {
       final re = RegExp(pattern, caseSensitive: false);
-      final list = nodes.where((p) => re.hasMatch(p.name)).toList();
+      final list = nodes
+          .where((p) => re.hasMatch(p.name) && displayedNames.add(p.name))
+          .toList();
       if (list.isEmpty) continue;
       final delays = {for (final p in list) p.name: delayOf(p)};
       list.sort((a, b) => (delays[a.name] ?? 1 << 30).compareTo(delays[b.name] ?? 1 << 30));
-      final current = list.any((p) => p.name == now);
-      final best = delays[current ? now : list.first.name];
       cards.add(_box(
         Row(children: [
-          Text(flag, style: _t(28)),
-          const SizedBox(width: 14),
-          Expanded(
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(label, style: _t(17, _ink, true)),
-              Text(current ? '当前使用' : '点一下切换', style: _t(12, _sub)),
-            ]),
-          ),
-          Text(best == null ? '--' : '$best ms',
-              style: _t(15, (best ?? 0) > 100 ? _amber : _green, true)),
+          Text(flag, style: _t(25)),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label, style: _t(16, _ink, true))),
+          Text('${list.length} 个节点', style: _t(12, _sub)),
         ]),
-        active: current,
-        onTap: () => select(list.first.name),
       ));
+      for (final proxy in list) {
+        final delay = delays[proxy.name];
+        cards.add(_box(
+          Row(children: [
+            Expanded(
+              child: Text(
+                proxy.name,
+                style: _t(14, proxy.name == now ? _green : _ink, true),
+              ),
+            ),
+            if (proxy.name == now)
+              Text('当前使用', style: _t(11, _green, true))
+            else
+              Text(delay == null ? '--' : '${delay} ms',
+                  style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+          ]),
+          active: proxy.name == now,
+          onTap: () => select(proxy.name),
+        ));
+      }
+    }
+
+    // Names that do not match a known region must still remain visible and
+    // selectable (for example UK, Germany, Canada, or custom provider names).
+    final otherNodes = nodes
+        .where((p) => !displayedNames.contains(p.name))
+        .toList();
+    if (otherNodes.isNotEmpty) {
+      cards.add(_box(
+        Row(children: [
+          Text('🌐', style: _t(25)),
+          const SizedBox(width: 12),
+          Expanded(child: Text('其他地区', style: _t(16, _ink, true))),
+          Text('${otherNodes.length} 个节点', style: _t(12, _sub)),
+        ]),
+      ));
+      for (final proxy in otherNodes) {
+        final delay = delayOf(proxy);
+        cards.add(_box(
+          Row(children: [
+            Expanded(
+              child: Text(
+                proxy.name,
+                style: _t(14, proxy.name == now ? _green : _ink, true),
+              ),
+            ),
+            if (proxy.name == now)
+              Text('当前使用', style: _t(11, _green, true))
+            else
+              Text(delay == null ? '--' : '${delay} ms',
+                  style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+          ]),
+          active: proxy.name == now,
+          onTap: () => select(proxy.name),
+        ));
+      }
     }
 
     return _page([
