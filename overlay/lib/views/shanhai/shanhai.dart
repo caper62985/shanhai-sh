@@ -198,7 +198,7 @@ class ShanhaiNodes extends ConsumerWidget {
     final groupNames = {for (final g in groups) g.name};
     final selectorNames = {
       for (final g in groups)
-        if (g.type == GroupType.Selector && g.hidden != true) g.name,
+        if (g.type == GroupType.Selector) g.name,
     };
     final groupMembers = {
       for (final g in groups) g.name: [for (final p in g.all) p.name],
