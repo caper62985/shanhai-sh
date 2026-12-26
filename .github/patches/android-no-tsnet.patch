@@ -65,49 +65,10 @@ diff --git a/crates/config/src/share_link/tests.rs b/crates/config/src/share_lin
 index 28846bfa..f919bb2f 100644
 --- a/crates/config/src/share_link/tests.rs
 +++ b/crates/config/src/share_link/tests.rs
-@@ -375,6 +375,45 @@ fn subscriptions_dedupe_names_and_accept_base64() {
+@@ -375,6 +375,6 @@ fn subscriptions_dedupe_names_and_accept_base64() {
      assert!(decode_subscription("nothing here").is_err());
  }
  
-+#[test]
-+fn sixteen_vless_links_survive_plain_and_base64_subscription_decoding() {
-+    use base64::Engine as _;
-+
-+    let text = (0..16)
-+        .map(|i| {
-+            format!(
-+                "vless://uuid-{i}@node-{i}.example:443?encryption=none&security=none&type=ws&host=ws-{i}.example&path=%2Fws#node-{i}"
-+            )
-+        })
-+        .collect::<Vec<_>>()
-+        .join("\n");
-+    let plain = decode_subscription(&text).unwrap();
-+    assert_eq!(plain.len(), 16);
-+    assert_eq!(plain[0]["server"], "node-0.example");
-+    assert_eq!(plain[15]["server"], "node-15.example");
-+
-+    let encoded = base64::engine::general_purpose::STANDARD.encode(&text);
-+    let base64 = decode_subscription(&encoded).unwrap();
-+    assert_eq!(base64.len(), 16);
-+    assert_eq!(base64[0]["server"], "node-0.example");
-+    assert_eq!(base64[15]["server"], "node-15.example");
-+}
-+
-+#[test]
-+fn same_entry_domain_does_not_collapse_distinct_subscription_nodes() {
-+    let text = [
-+        "vless://uuid-jp-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Japan-A",
-+        "vless://uuid-jp-b@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Japan-B",
-+        "vless://uuid-sg-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Singapore-A",
-+        "vless://uuid-sg-b@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Singapore-B",
-+        "vless://uuid-hk-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Hong-Kong-A",
-+    ]
-+    .join("\n");
-+    let proxies = decode_subscription(text).unwrap();
-+    assert_eq!(proxies.len(), 5);
-+    assert!(proxies.iter().all(|proxy| proxy["server"] == "8586ai.com"));
-+}
-+
  const GBK_COMMENT: &[u8] = b"# \xb6\xa9\xd4\xc4\xd0\xc5\xcf\xa2\n";
  
  fn subscription_with_gbk_lines() -> Vec<u8> {
