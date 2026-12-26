@@ -1,0 +1,51 @@
+name: shanhai-mac-runner-check
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/0417-macos-runner]
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: [self-hosted, macOS, X64]
+    timeout-minutes: 10
+    steps:
+      - name: Inspect Mac runner without installing anything
+        shell: bash
+        run: |
+          set +e
+          echo "===== RUNNER ====="
+          echo "name=${RUNNER_NAME:-unknown}"
+          echo "os=$(sw_vers -productVersion)"
+          echo "arch=$(uname -m)"
+          echo "===== DISK ====="
+          df -h /
+          echo "===== MEMORY ====="
+          sysctl hw.memsize
+          echo "===== PACKAGE MANAGERS ====="
+          command -v brew || true
+          brew --version 2>/dev/null | head -1 || true
+          echo "===== TOOLCHAIN ====="
+          for x in git java flutter dart rustc cargo yq python3; do
+            printf "%-10s " "$x"
+            command -v "$x" || true
+          done
+          java -version 2>&1 | head -3
+          flutter --version 2>&1 | head -3
+          rustc --version 2>&1
+          cargo --version 2>&1
+          echo "===== ANDROID SDK ====="
+          echo "ANDROID_HOME=${ANDROID_HOME:-}"
+          echo "ANDROID_SDK_ROOT=${ANDROID_SDK_ROOT:-}"
+          for root in "${ANDROID_HOME:-}" "${ANDROID_SDK_ROOT:-}" "$HOME/Library/Android/sdk"; do
+            if [ -n "$root" ] && [ -d "$root" ]; then
+              echo "SDK_FOUND=$root"
+              ls "$root/ndk" 2>/dev/null || true
+              ls "$root/build-tools" 2>/dev/null | tail -5 || true
+            fi
+          done
+          echo "===== NETWORK HEADERS ====="
+          for url in https://github.com https://storage.googleapis.com https://dl.google.com/android/repository/repository2-1.xml; do
+            echo "-- $url"
+            curl -IL --max-time 15 "$url" 2>&1 | tail -5
+          done
