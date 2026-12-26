@@ -21,8 +21,6 @@ jobs:
         run: |
           git -C app apply --check "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
           git -C app apply "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
-          git -C app/concord apply --check "$GITHUB_WORKSPACE/.github/patches/android-no-tsnet.patch"
-          git -C app/concord apply "$GITHUB_WORKSPACE/.github/patches/android-no-tsnet.patch"
           cp -rv overlay/. app/
       - name: Set Shanhai Android package and exact build version
         working-directory: app
@@ -104,11 +102,9 @@ jobs:
         run: |
           set -euo pipefail
           cargo tree --locked -p concord-android --target aarch64-linux-android -e normal --prefix none | tee /tmp/shanhai-android-cargo-tree.txt
-          if grep -Eq '^concord-(mesh|tsnet) v' /tmp/shanhai-android-cargo-tree.txt; then
-            echo 'Android dependency graph still contains Tailscale/mesh crates' >&2
-            exit 1
-          fi
-          cargo check --locked -p concord-engine --target x86_64-unknown-linux-gnu --no-default-features --features script
+          grep -Eq '^concord-mesh v' /tmp/shanhai-android-cargo-tree.txt
+          grep -Eq '^concord-tsnet v' /tmp/shanhai-android-cargo-tree.txt
+          cargo check --locked -p concord-engine --target x86_64-unknown-linux-gnu
           cargo test --locked -p xtask --target x86_64-unknown-linux-gnu
       - name: Reclaim CI-only Cargo and Android image space
         working-directory: app/concord
@@ -184,9 +180,6 @@ jobs:
                       raise SystemExit(f'Missing or invalid required core library: {name}')
                   if data[4] != 2 or data[5] != 1 or struct.unpack_from('<H', data, 18)[0] != 183:
                       raise SystemExit(f'Wrong ELF ABI for {name}')
-              tailscale = [name for name in native if 'tsnet' in name.lower() or 'tailscale' in name.lower()]
-              if tailscale:
-                  raise SystemExit(f'Unexpected Tailscale native libraries: {tailscale}')
 
           sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
           if not sdk:
