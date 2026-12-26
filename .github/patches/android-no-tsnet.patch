@@ -1,3 +1,51 @@
+diff --git a/.agents/commands.md b/.agents/commands.md
+index fdfedd35..fe39b9c4 100644
+--- a/.agents/commands.md
++++ b/.agents/commands.md
+@@ -90,7 +90,7 @@ Size every run to the change; no review round runs the full gate.
+   loop to the members that have them:
+ 
+   ```sh
+-  for crate in concord-common concord-engine concord-mitm; do
++  for crate in concord-common concord-embed concord-engine concord-mitm; do
+     cargo clippy -p "$crate" --no-default-features --all-targets -- -D warnings
+     cargo test -p "$crate" --no-default-features
+   done
+diff --git a/.github/workflows/ci.yaml b/.github/workflows/ci.yaml
+index 0c2c2397..e0c882a6 100644
+--- a/.github/workflows/ci.yaml
++++ b/.github/workflows/ci.yaml
+@@ -72,7 +72,7 @@ jobs:
+       # The workspace build turns these features on, so only a crate built alone goes without them.
+       - name: Clippy crates without their optional features
+         run: |
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
+           done
+ 
+@@ -124,7 +124,7 @@ jobs:
+ 
+       - name: Test crates without their optional features
+         run: |
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo test -p "$crate" --no-default-features --locked
+           done
+ 
+diff --git a/.github/workflows/toolchain-drift.yaml b/.github/workflows/toolchain-drift.yaml
+index e500063e..d041099f 100644
+--- a/.github/workflows/toolchain-drift.yaml
++++ b/.github/workflows/toolchain-drift.yaml
+@@ -49,7 +49,7 @@ jobs:
+ 
+       - name: Clippy crates without their optional features
+         run: |
+-          for crate in concord-common concord-engine concord-mitm; do
++          for crate in concord-common concord-embed concord-engine concord-mitm; do
+             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
+           done
+ 
 diff --git a/bins/android/Cargo.toml b/bins/android/Cargo.toml
 index 006b98d9..cb0930fd 100644
 --- a/bins/android/Cargo.toml
