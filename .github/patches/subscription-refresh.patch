@@ -2540,7 +2540,7 @@ index 3a8b512c..d0986892 100644
              }
              val manifest = JsonSlurper().parse(dist.resolve("dist.json")) as Map<*, *>
 -            val published = listOf("core", "tsnet").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
-+            val published = listOf("core").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
++            val published = listOf("core", "tsnet").map { dist.resolve((manifest[it] as Map<*, *>)["file"] as String) }
              built += abi to published + target.resolve("$triple/release/libcore_jni.so")
          }
          // Only this run's ABIs, and only their named files, so nothing from an earlier selection stays;
@@ -2948,7 +2948,7 @@ index c96551ae..4a028999 100644
  }
  
 +bool _tailscaleEnabled(PatchInputs data) =>
-+    (data.os ?? Platform.operatingSystem) != 'android' && data.tailscale.enable;
++    data.tailscale.enable;
 +
  Iterable<PatchEntry> _ruleEntries(PatchInputs data) {
 +  final tailscaleEnabled = _tailscaleEnabled(data);
@@ -3554,8 +3554,7 @@ index 819f5dc3..17d6b3c4 100644
 -            () => _ref.read(tailnetDefaultHostnameProvider.future),
 -          ),
 +          tailscale: system.isAndroid
-+              ? const Tailscale()
-+              : await inputs.tailscale.withDefaultHostname(
++              ? await inputs.tailscale.withDefaultHostname(
 +                  () => _ref.read(tailnetDefaultHostnameProvider.future),
 +                ),
          ),
@@ -3868,7 +3867,7 @@ index aa3cc26e..1f0fa4ec 100644
  @riverpod
  bool tailnetEnabled(Ref ref) {
 -  return ref.watch(tailscaleSettingProvider.select((state) => state.enable));
-+  return !system.isAndroid &&
++  return true &&
 +      ref.watch(tailscaleSettingProvider.select((state) => state.enable));
  }
  
@@ -4227,7 +4226,7 @@ index 144bfda0..a212ffb7 100644
          const _DnsItem(),
          if (system.isAndroid) const _AccessItem(),
 -        const TailscaleEntry(),
-+        if (!system.isAndroid) const TailscaleEntry(),
++        const TailscaleEntry(),
        ],
      );
    }
@@ -5189,10 +5188,10 @@ index 8bdf84d6..8d09a0d2 100644
    });
  
 +  test(
-+    'Android packages Core and JNI but excludes the tsnet shared library',
++    'Android packages Core, JNI, and the Tailscale shared library',
 +    () {
-+      expect(gradle, contains('val published = listOf("core")'));
-+      expect(gradle, isNot(contains('listOf("core", "tsnet")')));
++      expect(gradle, contains('val published = listOf("core", "tsnet")'));
++      expect(gradle, contains('listOf("core", "tsnet")'));
 +      expect(
 +        gradle,
 +        contains(r'target.resolve("$triple/release/libcore_jni.so")'),
