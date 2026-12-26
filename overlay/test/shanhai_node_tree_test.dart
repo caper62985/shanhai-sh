@@ -3,7 +3,7 @@ import 'package:fl_clash/common/shanhai_node_tree.dart';
 
 void main() {
   const groups = {
-    'GLOBAL': ['Japan', 'Singapore', 'Hong Kong', 'Auto'],
+    'GLOBAL': ['USA A', 'USA B', 'Other C', 'Japan', 'Singapore', 'Hong Kong', 'Auto'],
     'Japan': ['Japan A', 'Japan B'],
     'Singapore': ['Singapore A', 'Singapore B'],
     'Hong Kong': ['Hong Kong A'],
@@ -11,7 +11,7 @@ void main() {
   };
   const selectors = {'GLOBAL', 'Japan', 'Singapore', 'Hong Kong'};
 
-  test('keeps every node in nested selectors, including shared endpoints', () {
+  test('keeps all eight nodes, including five nodes sharing one endpoint', () {
     expect(
       collectSelectableNodeNames(
         root: 'GLOBAL',
@@ -19,6 +19,9 @@ void main() {
         selectorGroups: selectors,
       ),
       containsAll([
+        'USA A',
+        'USA B',
+        'Other C',
         'Japan A',
         'Japan B',
         'Singapore A',
