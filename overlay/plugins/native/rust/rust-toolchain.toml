@@ -1,4 +1,0 @@
-[toolchain]
-# Keep the pinned upstream Rust version; this workflow only builds Android arm64.
-channel = "1.99.0"
-targets = ["aarch64-linux-android"]

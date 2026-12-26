@@ -13,6 +13,41 @@ index 006b98d9..cb0930fd 100644
  concord-ffi = { workspace = true }
  concord-platform = { workspace = true }
  arc-swap = { workspace = true }
+diff --git a/crates/config/src/share_link/tests.rs b/crates/config/src/share_link/tests.rs
+index 28846bfa..f919bb2f 100644
+--- a/crates/config/src/share_link/tests.rs
++++ b/crates/config/src/share_link/tests.rs
+@@ -375,6 +375,30 @@ fn subscriptions_dedupe_names_and_accept_base64() {
+     assert!(decode_subscription("nothing here").is_err());
+ }
+ 
++#[test]
++fn sixteen_vless_links_survive_plain_and_base64_subscription_decoding() {
++    use base64::Engine as _;
++
++    let text = (0..16)
++        .map(|i| {
++            format!(
++                "vless://uuid-{i}@node-{i}.example:443?encryption=none&security=none&type=ws&host=ws-{i}.example&path=%2Fws#node-{i}"
++            )
++        })
++        .collect::<Vec<_>>()
++        .join("\n");
++    let plain = decode_subscription(&text).unwrap();
++    assert_eq!(plain.len(), 16);
++    assert_eq!(plain[0]["server"], "node-0.example");
++    assert_eq!(plain[15]["server"], "node-15.example");
++
++    let encoded = base64::engine::general_purpose::STANDARD.encode(&text);
++    let base64 = decode_subscription(&encoded).unwrap();
++    assert_eq!(base64.len(), 16);
++    assert_eq!(base64[0]["server"], "node-0.example");
++    assert_eq!(base64[15]["server"], "node-15.example");
++}
++
+ const GBK_COMMENT: &[u8] = b"# \xb6\xa9\xd4\xc4\xd0\xc5\xcf\xa2\n";
+ 
+ fn subscription_with_gbk_lines() -> Vec<u8> {
 diff --git a/crates/embed/Cargo.toml b/crates/embed/Cargo.toml
 index 0fbb4ca1..0eb30b58 100644
 --- a/crates/embed/Cargo.toml
@@ -188,137 +223,8 @@ index ba3f3883..5653adf0 100644
  #[cfg_attr(
      not(test),
      allow(dead_code, reason = "the engine hands it to the network it starts")
-diff --git a/crates/engine/src/mesh_disabled.rs b/crates/engine/src/mesh_disabled.rs
-new file mode 100644
-index 00000000..3b7ecc48
---- /dev/null
-+++ b/crates/engine/src/mesh_disabled.rs
-@@ -0,0 +1,123 @@
-+//! Minimal mesh API used by the engine when the Tailscale feature is not linked.
-+//! Android builds use this module so ordinary proxy operation remains available without tsnet.
-+
-+use std::io;
-+use std::net::IpAddr;
-+use std::sync::Arc;
-+
-+use async_trait::async_trait;
-+use concord_common::mesh::{InboundPorts, MeshControl, MeshPing, MeshStatus};
-+use concord_common::{FlowHandler, Tasks};
-+use concord_platform::Platform;
-+use tokio::sync::watch;
-+
-+pub const SUFFIXES_FILE: &str = "suffixes.json";
-+
-+#[derive(Clone, Debug, Default)]
-+pub struct TailscaleSpec;
-+
-+pub struct StagedToken;
-+
-+pub struct Inbound {
-+    pub ports: InboundPorts,
-+    pub handler: Arc<dyn FlowHandler>,
-+}
-+
-+pub enum ReconcileGoal {
-+    Clear,
-+    ConfigureStopped(TailscaleSpec),
-+    EnsureRunning(TailscaleSpec),
-+    StartCurrent,
-+}
-+
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub enum Committed {
-+    Applied,
-+    AppliedWithFault(&'static str),
-+}
-+
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub enum ReconcileOutcome {
-+    Applied,
-+    AppliedWithFault(&'static str),
-+    StaleCandidate,
-+}
-+
-+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-+pub struct Stale;
-+
-+pub struct MeshPlan;
-+
-+impl MeshPlan {
-+    pub fn with_inbound(self, _inbound: Inbound) -> Self {
-+        self
-+    }
-+
-+    pub fn apply(self) -> Committed {
-+        Committed::Applied
-+    }
-+}
-+
-+pub struct Mesh {
-+    changes: watch::Sender<u64>,
-+}
-+
-+impl Mesh {
-+    pub fn new(_platform: Arc<dyn Platform>, _tasks: Tasks) -> Arc<Self> {
-+        let (changes, _) = watch::channel(0);
-+        Arc::new(Self { changes })
-+    }
-+
-+    pub async fn prepare(self: &Arc<Self>, _goal: ReconcileGoal) -> Result<MeshPlan, Stale> {
-+        Ok(MeshPlan)
-+    }
-+
-+    pub async fn reconcile(self: &Arc<Self>, _goal: ReconcileGoal) -> ReconcileOutcome {
-+        ReconcileOutcome::Applied
-+    }
-+
-+    pub fn error(&self) -> Option<String> {
-+        None
-+    }
-+
-+    pub fn halt(&self) {}
-+
-+    pub async fn drained(&self) {}
-+}
-+
-+#[async_trait]
-+impl MeshControl for Mesh {
-+    async fn status(&self) -> MeshStatus {
-+        MeshStatus {
-+            state: concord_common::mesh::MeshState::Stopped,
-+            ..Default::default()
-+        }
-+    }
-+
-+    fn changes(&self) -> watch::Receiver<u64> {
-+        self.changes.subscribe()
-+    }
-+
-+    async fn set_exit_node(&self, _exit_node: &str) -> io::Result<()> {
-+        Err(unavailable())
-+    }
-+
-+    async fn logout(&self) -> io::Result<()> {
-+        Err(unavailable())
-+    }
-+
-+    async fn ping(&self, _peer: IpAddr, _deadline: tokio::time::Instant) -> io::Result<MeshPing> {
-+        Err(unavailable())
-+    }
-+}
-+
-+pub fn tailscale_runtime_bytes() -> Option<u64> {
-+    None
-+}
-+
-+fn unavailable() -> io::Error {
-+    io::Error::new(
-+        io::ErrorKind::Unsupported,
-+        "Tailscale is not included in this build",
-+    )
-+}
 diff --git a/xtask/src/dist.rs b/xtask/src/dist.rs
-index 062e27e5..f534e3fc 100644
+index 062e27e5..7312b0a7 100644
 --- a/xtask/src/dist.rs
 +++ b/xtask/src/dist.rs
 @@ -33,7 +33,7 @@ struct Options {
@@ -368,7 +274,7 @@ index 062e27e5..f534e3fc 100644
                  let value = |name: &str| {
                      let pairs = message["env"].as_array()?;
                      let found = pairs.iter().find(|pair| pair[0] == name)?;
-@@ -271,11 +276,20 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
+@@ -271,12 +276,21 @@ fn artifacts(messages: &str, manifest: &Path) -> Result<Artifacts, String> {
          }
      }
      let (core, version) = core.ok_or("cargo reported no core")?;
@@ -392,6 +298,7 @@ index 062e27e5..f534e3fc 100644
 +        pin: pin.filter(|pin| !pin.is_empty()),
          version,
      })
+ }
 @@ -374,24 +388,40 @@ fn publish(options: &Options, built: &Built) -> Result<(), String> {
          Ok::<_, String>((name.to_os_string(), bytes, hash))
      };
@@ -591,32 +498,3 @@ index c7a78d2f..4d987ef7 100644
  }
  
  #[cfg(unix)]
-
-diff --git a/.agents/commands.md b/.agents/commands.md
-index fdfedd35..fe39b9c4 100644
---- a/.agents/commands.md
-+++ b/.agents/commands.md
-@@ -93,2 +93,2 @@ Size every run to the change; no review round runs the full gate.
--  for crate in concord-common concord-engine concord-mitm; do
-+  for crate in concord-common concord-embed concord-engine concord-mitm; do
-     cargo clippy -p "$crate" --no-default-features --all-targets -- -D warnings
-diff --git a/.github/workflows/ci.yaml b/.github/workflows/ci.yaml
-index 0c2c2397..e0c882a6 100644
---- a/.github/workflows/ci.yaml
-+++ b/.github/workflows/ci.yaml
-@@ -75,2 +75,2 @@ jobs:
--          for crate in concord-common concord-engine concord-mitm; do
-+          for crate in concord-common concord-embed concord-engine concord-mitm; do
-             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings
-@@ -127,2 +127,2 @@ jobs:
--          for crate in concord-common concord-engine concord-mitm; do
-+          for crate in concord-common concord-embed concord-engine concord-mitm; do
-             cargo test -p "$crate" --no-default-features --locked
-diff --git a/.github/workflows/toolchain-drift.yaml b/.github/workflows/toolchain-drift.yaml
-index e500063e..d041099f 100644
---- a/.github/workflows/toolchain-drift.yaml
-+++ b/.github/workflows/toolchain-drift.yaml
-@@ -52,2 +52,2 @@ jobs:
--          for crate in concord-common concord-engine concord-mitm; do
-+          for crate in concord-common concord-embed concord-engine concord-mitm; do
-             cargo clippy -p "$crate" --no-default-features --all-targets --locked -- -D warnings

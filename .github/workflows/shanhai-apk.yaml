@@ -4,7 +4,7 @@ on:
   push:
     branches: [main]
 permissions:
-  contents: write
+  contents: read
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -19,11 +19,11 @@ jobs:
           git submodule update --init --recursive
       - name: Apply Shanhai overlay and release patches
         run: |
-          cp -rv overlay/. app/
           git -C app apply --check "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
           git -C app apply "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
           git -C app/concord apply --check "$GITHUB_WORKSPACE/.github/patches/android-no-tsnet.patch"
           git -C app/concord apply "$GITHUB_WORKSPACE/.github/patches/android-no-tsnet.patch"
+          cp -rv overlay/. app/
       - name: Set Shanhai Android package and exact build version
         working-directory: app
         shell: bash
@@ -36,7 +36,7 @@ jobs:
           pubspec_path = Path('pubspec.yaml')
           pubspec, version_count = re.subn(
               r'(?m)^version:.*$',
-              'version: 2026.12.25+2026130417',
+              'version: 2026.12.26+2026130417',
               pubspec_path.read_text(),
               count=1,
           )
@@ -54,36 +54,13 @@ jobs:
           lines[index] = indent + 'applicationId = "ci.xyz.shanhai.app"'
           gradle_path.write_text('\n'.join(lines) + '\n')
           Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + chr(10))
-          print('Configured ci.xyz.shanhai.app, versionName 2026.12.25.1, versionCode 2026130417')
+          print('Configured ci.xyz.shanhai.app, versionName 2026.12.26.1, versionCode 2026130417')
           PY
           mkdir -p dist
-      - name: Generate launcher icons from site logo
-        run: |
-          curl -fsSL https://shanhai.xyz.ci/assets/logo.png -o /tmp/logo.png
-          pip install pillow
-          python3 - <<'PY'
-          from PIL import Image
-          import os
-          logo = Image.open('/tmp/logo.png').convert('RGBA')
-          sizes = {'mdpi':48,'hdpi':72,'xhdpi':96,'xxhdpi':144,'xxxhdpi':192}
-          for d,s in sizes.items():
-              p=f'app/android/app/src/main/res/mipmap-{d}'
-              os.makedirs(p, exist_ok=True)
-              img=logo.resize((s,s), Image.LANCZOS)
-              img.save(f'{p}/ic_launcher.webp','WEBP')
-              img.save(f'{p}/ic_launcher_round.webp','WEBP')
-          p='app/android/app/src/main/res/drawable-xxxhdpi'
-          os.makedirs(p, exist_ok=True)
-          logo.resize((432,432), Image.LANCZOS).save(f'{p}/shanhai_logo.png')
-          PY
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: actions/setup-go@v5
-        with:
-          go-version: '1.27.3'
-          cache-dependency-path: app/concord/crates/tsnet/go/go.sum
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-linux-android
@@ -102,13 +79,22 @@ jobs:
         with:
           channel: stable
           flutter-version: '3.50.3'
-      - name: Use runner preinstalled NDK 27.3.13750724
+      - name: Install and use project-pinned NDK 28.2.13676358
         working-directory: app
+        shell: bash
         run: |
-          ndk_path="${ANDROID_HOME}/ndk/27.3.13750724"
-          test -d "$ndk_path"
+          set -euo pipefail
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk_root"
           grep -q '^ndkVersion = "28.2.13676358"$' android/gradle/libs.versions.toml
-          sed -i 's/^ndkVersion = "28.2.13676358"$/ndkVersion = "27.3.13750724"/' android/gradle/libs.versions.toml
+          sdkmanager="$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -perm -u+x | sort | tail -n1)"
+          test -n "$sdkmanager"
+          set +o pipefail
+          yes | "$sdkmanager" --licenses >/dev/null
+          set -o pipefail
+          "$sdkmanager" --install "ndk;28.2.13676358"
+          ndk_path="$sdk_root/ndk/28.2.13676358"
+          test -d "$ndk_path"
           echo "ANDROID_NDK=$ndk_path" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_HOME=$ndk_path" >> "$GITHUB_ENV"
           echo "ANDROID_NDK_ROOT=$ndk_path" >> "$GITHUB_ENV"
@@ -126,18 +112,21 @@ jobs:
           cargo test --locked -p xtask --target x86_64-unknown-linux-gnu
       - run: flutter pub get
         working-directory: app
+      - name: Run Shanhai Dart regressions
+        working-directory: app
+        run: flutter test --no-pub
       - name: Build release APK (ARM64 only, developer mode off)
         working-directory: app
         run: |
           set -euo pipefail
-          flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name 2026.12.25.1 --build-number 2026130417 --dart-define-from-file=env.json --dart-define=DEVELOPER=false --verbose
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Shanhai-2026.12.25.1-arm64-v8a.apk
+          flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name 2026.12.26.1 --build-number 2026130417 --dart-define-from-file=env.json --dart-define=DEVELOPER=false --verbose
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Shanhai-2026.12.26.1-arm64-v8a.apk
       - name: Verify the exact APK and write SHA-256
         id: verify
         shell: bash
         run: |
           set -euo pipefail
-          apk=app/dist/Shanhai-2026.12.25.1-arm64-v8a.apk
+          apk=app/dist/Shanhai-2026.12.26.1-arm64-v8a.apk
           test -s "$apk"
           count=$(find app/dist -maxdepth 1 -type f -name '*.apk' | wc -l)
           test "$count" -eq 1
@@ -177,7 +166,7 @@ jobs:
           aapt = sorted(candidates)[-1]
           badging = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
           line = next((line for line in badging.splitlines() if line.startswith('package: ')), '')
-          wanted_prefix = "package: name='ci.xyz.shanhai.app' versionCode='2026130417' versionName='2026.12.25.1'"
+          wanted_prefix = "package: name='ci.xyz.shanhai.app' versionCode='2026130417' versionName='2026.12.26.1'"
           if not line.startswith(wanted_prefix):
               raise SystemExit(f'Unexpected package/version metadata: {line}')
           native_code = next((line for line in badging.splitlines() if line.startswith('native-code: ')), '')
@@ -189,7 +178,7 @@ jobs:
           {
             echo "apk=$apk"
             echo 'versionCode=2026130417'
-            echo 'versionName=2026.12.25.1'
+            echo 'versionName=2026.12.26.1'
             echo 'package=ci.xyz.shanhai.app'
             echo 'abi=arm64-v8a'
             echo "sha256=$sha"
@@ -200,7 +189,7 @@ jobs:
         with:
           name: shanhai-0417-arm64-apk
           path: |
-            app/dist/Shanhai-2026.12.25.1-arm64-v8a.apk
+            app/dist/Shanhai-2026.12.26.1-arm64-v8a.apk
             build-status.txt
           if-no-files-found: error
           retention-days: 30
