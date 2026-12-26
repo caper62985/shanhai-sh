@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:fl_clash/common/shanhai_node_tree.dart';
 
 void main() {
-  const groups = {
+  // The five Asia nodes below represent distinct UUID/port configs that share\n  // the same TLS servername (8586ai.com).\n  const groups = {
     'GLOBAL': ['USA A', 'USA B', 'Other C', 'Japan', 'Singapore', 'Hong Kong', 'Auto'],
     'Japan': ['Japan A', 'Japan B'],
     'Singapore': ['Singapore A', 'Singapore B'],
@@ -28,6 +28,25 @@ void main() {
         'Singapore B',
         'Hong Kong A',
       ]),
+    );
+  });
+
+
+  test('keeps all sixteen nodes instead of truncating the visible list', () {
+    const manyGroups = {
+      'GLOBAL': ['Region A', 'Region B', 'Region C', 'Region D'],
+      'Region A': ['A1', 'A2', 'A3', 'A4'],
+      'Region B': ['B1', 'B2', 'B3', 'B4'],
+      'Region C': ['C1', 'C2', 'C3', 'C4'],
+      'Region D': ['D1', 'D2', 'D3', 'D4'],
+    };
+    expect(
+      collectSelectableNodeNames(
+        root: 'GLOBAL',
+        groupMembers: manyGroups,
+        selectorGroups: const {'GLOBAL', 'Region A', 'Region B', 'Region C', 'Region D'},
+      ),
+      hasLength(16),
     );
   });
 
