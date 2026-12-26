@@ -3556,6 +3556,9 @@ index 819f5dc3..17d6b3c4 100644
 +          tailscale: system.isAndroid
 +              ? await inputs.tailscale.withDefaultHostname(
 +                  () => _ref.read(tailnetDefaultHostnameProvider.future),
++                )
++              : await inputs.tailscale.withDefaultHostname(
++                  () => _ref.read(tailnetDefaultHostnameProvider.future),
 +                ),
          ),
        ),
@@ -4090,8 +4093,7 @@ index ad56ef57..4e864607 100644
    (watch: watchMitmConsentStatuses, previews: mitmConsentStatusPreviews),
    (watch: watchConfigWarningStatuses, previews: configWarningStatusPreviews),
 -  (watch: watchTailnetStatuses, previews: tailnetStatusPreviews),
-+  if (!system.isAndroid)
-+    (watch: watchTailnetStatuses, previews: tailnetStatusPreviews),
++  (watch: watchTailnetStatuses, previews: tailnetStatusPreviews),
  ];
  
  bool _isRunningCore(LiveStatus status) =>
