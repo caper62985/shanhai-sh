@@ -3546,7 +3546,7 @@ index 819f5dc3..17d6b3c4 100644
      }
      return (
        recipe: recipe,
-@@ -75,9 +88,11 @@ class SetupProfileBuilder {
+@@ -75,9 +88,13 @@ class SetupProfileBuilder {
            authentication: inputs.authentication.credentials,
            exitTargets: setupState.exitTargets,
            mitmModules: setupState.mitmModules,
