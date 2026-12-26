@@ -65,7 +65,7 @@ diff --git a/crates/config/src/share_link/tests.rs b/crates/config/src/share_lin
 index 28846bfa..f919bb2f 100644
 --- a/crates/config/src/share_link/tests.rs
 +++ b/crates/config/src/share_link/tests.rs
-@@ -375,6 +375,47 @@ fn subscriptions_dedupe_names_and_accept_base64() {
+@@ -375,6 +375,45 @@ fn subscriptions_dedupe_names_and_accept_base64() {
      assert!(decode_subscription("nothing here").is_err());
  }
  
@@ -102,7 +102,7 @@ index 28846bfa..f919bb2f 100644
 +        "vless://uuid-sg-b@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Singapore-B",
 +        "vless://uuid-hk-a@8586ai.com:443?encryption=none&security=none&type=ws&host=8586ai.com&path=%2Fws#Hong-Kong-A",
 +    ]
-+    .join("\\n");
++    .join("\n");
 +    let proxies = decode_subscription(text).unwrap();
 +    assert_eq!(proxies.len(), 5);
 +    assert!(proxies.iter().all(|proxy| proxy["server"] == "8586ai.com"));
