@@ -61,17 +61,6 @@ index 006b98d9..cb0930fd 100644
  concord-ffi = { workspace = true }
  concord-platform = { workspace = true }
  arc-swap = { workspace = true }
-diff --git a/crates/config/src/share_link/tests.rs b/crates/config/src/share_link/tests.rs
-index 28846bfa..f919bb2f 100644
---- a/crates/config/src/share_link/tests.rs
-+++ b/crates/config/src/share_link/tests.rs
-@@ -375,6 +375,6 @@ fn subscriptions_dedupe_names_and_accept_base64() {
-     assert!(decode_subscription("nothing here").is_err());
- }
- 
- const GBK_COMMENT: &[u8] = b"# \xb6\xa9\xd4\xc4\xd0\xc5\xcf\xa2\n";
- 
- fn subscription_with_gbk_lines() -> Vec<u8> {
 diff --git a/crates/embed/Cargo.toml b/crates/embed/Cargo.toml
 index 0fbb4ca1..0eb30b58 100644
 --- a/crates/embed/Cargo.toml
