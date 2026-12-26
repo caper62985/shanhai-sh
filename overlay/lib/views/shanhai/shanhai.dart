@@ -287,7 +287,7 @@ class ShanhaiNodes extends ConsumerWidget {
 
     return _page([
       Text('选节点', style: _t(20, _ink, true)),
-      Text('数字越小越快，点一下就换', style: _t(12, _sub)),
+      Text('共 ${nodes.length} 个节点 · 数字越小越快，点一下即可切换', style: _t(12, _sub)),
       const SizedBox(height: 14),
       _box(_switch('自动优选', auto != null ? '自动换最快的节点' : '打开时测速并选一次最快的',
           auto != null && now == auto.name, (v) async {
