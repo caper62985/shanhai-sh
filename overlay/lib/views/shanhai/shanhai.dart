@@ -165,17 +165,17 @@ class ShanhaiHome extends ConsumerWidget {
 }
 
 const _homeRegions = [
-  ('🇯🇵', '日本家宽', r'(?=.*(?:日本|🇯🇵|\\bJP|Japan))(?=.*(?:家宽|住宅|residential|home\\s?broadband))'),
-  ('🇰🇷', '韩国家宽', r'(?=.*(?:韩国|🇰🇷|\\bKR|Korea))(?=.*(?:家宽|住宅|residential|home\\s?broadband))'),
+  ('🇯🇵', '日本家宽', r'(?=.*(?:日本|🇯🇵|\bJP|Japan))(?=.*(?:家宽|住宅|residential|home\s?broadband))'),
+  ('🇰🇷', '韩国家宽', r'(?=.*(?:韩国|🇰🇷|\bKR|Korea))(?=.*(?:家宽|住宅|residential|home\s?broadband))'),
 ];
 
 const _regions = [
-  ('🇯🇵', '日本', r'日本|🇯🇵|\\bJP|Japan'),
-  ('🇰🇷', '韩国', r'韩国|🇰🇷|\\bKR|Korea'),
-  ('🇺🇸', '美国', r'美国|🇺🇸|\\bUS|United States'),
-  ('🇸🇬', '新加坡', r'新加坡|狮城|🇸🇬|\\bSG|Singapore'),
-  ('🇭🇰', '中国香港', r'香港|🇭🇰|\\bHK|Hong ?Kong'),
-  ('🇨🇳', '中国台湾', r'台湾|🇹🇼|\\bTW|Taiwan'),
+  ('🇯🇵', '日本', r'日本|🇯🇵|\bJP|Japan'),
+  ('🇰🇷', '韩国', r'韩国|🇰🇷|\bKR|Korea'),
+  ('🇺🇸', '美国', r'美国|🇺🇸|\bUS|United States'),
+  ('🇸🇬', '新加坡', r'新加坡|狮城|🇸🇬|\bSG|Singapore'),
+  ('🇭🇰', '中国香港', r'香港|🇭🇰|\bHK|Hong ?Kong'),
+  ('🇨🇳', '中国台湾', r'台湾|🇹🇼|\bTW|Taiwan'),
 ];
 
 final _nodePreview = ValueNotifier(false);
