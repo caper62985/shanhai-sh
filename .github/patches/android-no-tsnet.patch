@@ -57,7 +57,7 @@ index 006b98d9..cb0930fd 100644
 -concord-embed = { workspace = true }
 -concord-engine = { workspace = true, features = ["script"] }
 +concord-embed = { workspace = true, default-features = false, features = ["script"] }
-+concord-engine = { workspace = true, default-features = false, features = ["script"] }
++concord-engine = { workspace = true, default-features = false, features = ["script", "tailscale"] }
  concord-ffi = { workspace = true }
  concord-platform = { workspace = true }
  arc-swap = { workspace = true }
