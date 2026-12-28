@@ -61,6 +61,9 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27.3'
       - uses: dtolnay/rust-toolchain@1.100.0
         with:
           targets: aarch64-linux-android
@@ -104,8 +107,8 @@ jobs:
         run: |
           set -euo pipefail
           cargo tree --locked -p concord-android --target aarch64-linux-android -e normal --prefix none | tee /tmp/shanhai-android-cargo-tree.txt
-          if grep -Eq '^concord-(mesh|tsnet) v' /tmp/shanhai-android-cargo-tree.txt; then
-            echo 'Android dependency graph still contains Tailscale/mesh crates' >&2
+          if ! grep -Eq '^concord-mesh v' /tmp/shanhai-android-cargo-tree.txt; then
+            echo 'Android dependency graph is missing concord-mesh; Tailscale must remain enabled' >&2
             exit 1
           fi
           cargo check --locked -p concord-engine --target x86_64-unknown-linux-gnu --no-default-features --features script
@@ -184,9 +187,7 @@ jobs:
                       raise SystemExit(f'Missing or invalid required core library: {name}')
                   if data[4] != 2 or data[5] != 1 or struct.unpack_from('<H', data, 18)[0] != 183:
                       raise SystemExit(f'Wrong ELF ABI for {name}')
-              tailscale = [name for name in native if 'tsnet' in name.lower() or 'tailscale' in name.lower()]
-              if tailscale:
-                  raise SystemExit(f'Unexpected Tailscale native libraries: {tailscale}')
+              # Tailscale is expected to be linked through concord-mesh; the Cargo graph is checked above.
 
           sdk = os.environ.get('ANDROID_HOME') or os.environ.get('ANDROID_SDK_ROOT')
           if not sdk:
@@ -215,6 +216,7 @@ jobs:
             echo 'versionName=2026.12.26.1'
             echo 'package=ci.xyz.shanhai.app'
             echo 'abi=arm64-v8a'
+            echo 'tailscale=enabled'
             echo "sha256=$sha"
           } | tee build-status.txt
           echo "apk=$apk" >> "$GITHUB_OUTPUT"
