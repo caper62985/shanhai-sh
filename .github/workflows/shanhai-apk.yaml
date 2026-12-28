@@ -22,6 +22,23 @@ jobs:
           git -C app apply --check "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
           git -C app apply "$GITHUB_WORKSPACE/.github/patches/subscription-refresh.patch"
           cp -rv overlay/. app/
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          about = Path('app/lib/views/about.dart')
+          source = about.read_text()
+          source, count = re.subn(
+              r"Image\\.asset\\(\\s*['\\\"]assets/images/icon\\.png['\\\"][\\s\\S]*?\\)",
+              "const SizedBox.shrink()",
+              source,
+              count=1,
+          )
+          if count != 1:
+              raise SystemExit('Could not locate the About page app logo safely')
+          about.write_text(source)
+          print('Removed the upstream app logo from the About page')
+          PY
       - name: Set Shanhai Android package and exact build version
         working-directory: app
         shell: bash
