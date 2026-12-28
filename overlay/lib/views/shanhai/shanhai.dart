@@ -164,13 +164,18 @@ class ShanhaiHome extends ConsumerWidget {
   }
 }
 
+const _homeRegions = [
+  ('🇯🇵', '日本家宽', r'(?=.*(?:日本|🇯🇵|\\bJP|Japan))(?=.*(?:家宽|住宅|residential|home\\s?broadband))'),
+  ('🇰🇷', '韩国家宽', r'(?=.*(?:韩国|🇰🇷|\\bKR|Korea))(?=.*(?:家宽|住宅|residential|home\\s?broadband))'),
+];
+
 const _regions = [
-  ('🇯🇵', '日本', r'日本|🇯🇵|\bJP|Japan'),
-  ('🇰🇷', '韩国', r'韩国|🇰🇷|\bKR|Korea'),
-  ('🇺🇸', '美国', r'美国|🇺🇸|\bUS|United States'),
-  ('🇸🇬', '新加坡', r'新加坡|狮城|🇸🇬|\bSG|Singapore'),
-  ('🇭🇰', '中国香港', r'香港|🇭🇰|\bHK|Hong ?Kong'),
-  ('🇨🇳', '中国台湾', r'台湾|🇹🇼|\bTW|Taiwan'),
+  ('🇯🇵', '日本', r'日本|🇯🇵|\\bJP|Japan'),
+  ('🇰🇷', '韩国', r'韩国|🇰🇷|\\bKR|Korea'),
+  ('🇺🇸', '美国', r'美国|🇺🇸|\\bUS|United States'),
+  ('🇸🇬', '新加坡', r'新加坡|狮城|🇸🇬|\\bSG|Singapore'),
+  ('🇭🇰', '中国香港', r'香港|🇭🇰|\\bHK|Hong ?Kong'),
+  ('🇨🇳', '中国台湾', r'台湾|🇹🇼|\\bTW|Taiwan'),
 ];
 
 final _nodePreview = ValueNotifier(false);
@@ -244,7 +249,7 @@ class ShanhaiNodes extends ConsumerWidget {
 
     final cards = <Widget>[];
     final displayedNames = <String>{};
-    for (final (flag, label, pattern) in _regions) {
+    for (final (flag, label, pattern) in [..._homeRegions, ..._regions]) {
       final re = RegExp(pattern, caseSensitive: false);
       final list = nodes
           .where((p) => re.hasMatch(p.name) && displayedNames.add(p.name))
@@ -270,11 +275,14 @@ class ShanhaiNodes extends ConsumerWidget {
                 style: _t(14, proxy.name == now ? _green : _ink, true),
               ),
             ),
-            if (proxy.name == now)
-              Text('当前使用', style: _t(11, _green, true))
-            else
-              Text(delay == null ? '--' : '${delay} ms',
-                  style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (proxy.name == now) Text('当前使用', style: _t(11, _green, true)),
+                Text(delay == null ? '--' : '${delay} ms',
+                    style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+              ],
+            ),
           ]),
           active: proxy.name == now,
           onTap: () => select(proxy.name),
@@ -306,11 +314,14 @@ class ShanhaiNodes extends ConsumerWidget {
                 style: _t(14, proxy.name == now ? _green : _ink, true),
               ),
             ),
-            if (proxy.name == now)
-              Text('当前使用', style: _t(11, _green, true))
-            else
-              Text(delay == null ? '--' : '${delay} ms',
-                  style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                if (proxy.name == now) Text('当前使用', style: _t(11, _green, true)),
+                Text(delay == null ? '--' : '${delay} ms',
+                    style: _t(13, (delay ?? 0) > 100 ? _amber : _green, true)),
+              ],
+            ),
           ]),
           active: proxy.name == now,
           onTap: () => select(proxy.name),
@@ -339,25 +350,54 @@ class ShanhaiNodes extends ConsumerWidget {
         final sorted = [...nodes]..sort((a, b) => ms(a).compareTo(ms(b)));
         if (sorted.isNotEmpty) select(sorted.first.name);
       })),
-      TextButton(
-        onPressed: () => ref.read(proxiesActionProvider.notifier).delayTest(nodes, group.testUrl),
-        child: Text('测速', style: _t(15, _green, true)),
+      Wrap(
+        spacing: 10,
+        children: [
+          TextButton(
+            onPressed: () async {
+              final profile = ref.read(currentProfileProvider);
+              if (profile == null || profile.type != ProfileType.url) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('当前没有可刷新的订阅')),
+                );
+                return;
+              }
+              try {
+                await ref.read(profilesActionProvider.notifier).updateProfile(profile);
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('订阅刷新成功')),
+                );
+              } catch (error) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('订阅刷新失败：$error')),
+                );
+              }
+            },
+            child: Text('刷新订阅（直连）', style: _t(15, _green, true)),
+          ),
+          TextButton(
+            onPressed: () => ref.read(proxiesActionProvider.notifier).delayTest(nodes, group.testUrl),
+            child: Text('测速', style: _t(15, _green, true)),
+          ),
+        ],
       ),
       if (_isPaid(ref.watch(currentProfileProvider))) ...[
         Text('家宽出口', style: _t(17, _ink, true)),
         Text('标准版 / 大流量版可用 · 轻量版不含家宽', style: _t(12, _sub)),
         const SizedBox(height: 10),
-        for (final (flag, label, pattern) in _regions.take(2))
+        for (final (flag, label, pattern) in _homeRegions)
           Builder(builder: (_) {
             final re = RegExp(pattern, caseSensitive: false);
             final home = nodes
-                .where((p) => re.hasMatch(p.name) && RegExp(r'家宽|住宅|residential', caseSensitive: false).hasMatch(p.name))
+                .where((p) => re.hasMatch(p.name) && true)
                 .toList();
             return _box(
               Row(children: [
                 Text(flag, style: _t(28)),
                 const SizedBox(width: 14),
-                Expanded(child: Text('$label家宽', style: _t(17, _ink, true))),
+                Expanded(child: Text(label, style: _t(17, _ink, true))),
                 Text(home.isEmpty ? '暂无' : '点一下切换', style: _t(13, _sub)),
               ]),
               active: home.any((p) => p.name == now),
@@ -453,7 +493,7 @@ class _ShanhaiRulesState extends ConsumerState<ShanhaiRules> {
     final main = _mainGroup(groups);
     if (main == null) return null;
     if (region == '自动优选') return main.name;
-    final pattern = _regions.where((r) => r.$2 == region).firstOrNull?.$3;
+    final pattern = [..._homeRegions, ..._regions].where((r) => r.$2 == region).firstOrNull?.$3;
     if (pattern == null) return null;
     final re = RegExp(pattern, caseSensitive: false);
     return main.all.where((p) => re.hasMatch(p.name)).firstOrNull?.name;
@@ -494,7 +534,7 @@ class _ShanhaiRulesState extends ConsumerState<ShanhaiRules> {
                 isExpanded: true,
                 value: region,
                 items: [
-                  for (final r in ['自动优选', '直连', for (final x in _regions) x.$2])
+                  for (final r in ['自动优选', '直连', for (final x in _homeRegions) x.$2, for (final x in _regions) x.$2])
                     DropdownMenuItem(value: r, child: Text(r)),
                 ],
                 onChanged: (v) => setLocal(() => region = v!),
@@ -634,14 +674,6 @@ class ShanhaiMine extends ConsumerStatefulWidget {
 }
 
 class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
-  final _link = TextEditingController();
-
-  @override
-  void dispose() {
-    _link.dispose();
-    super.dispose();
-  }
-
   @override
   Widget build(BuildContext context) {
     final profiles = ref.watch(profilesProvider);
@@ -666,25 +698,6 @@ class _ShanhaiMineState extends ConsumerState<ShanhaiMine> {
           active: p.id == currentId,
           onTap: () => ref.read(currentProfileIdProvider.notifier).value = p.id,
         ),
-      _box(Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-        Text('导入订阅', style: _t(16, _ink, true)),
-        TextField(
-          controller: _link,
-          style: _t(14),
-          decoration: InputDecoration(hintText: '粘贴订阅链接或节点链接', hintStyle: _t(14, _sub)),
-        ),
-        const SizedBox(height: 12),
-        FilledButton(
-          style: FilledButton.styleFrom(backgroundColor: _green, foregroundColor: _bg),
-          onPressed: () {
-            final link = _link.text.trim();
-            if (link.isEmpty) return;
-            ref.read(profilesActionProvider.notifier).addProfileFromLink(link);
-            _link.clear();
-          },
-          child: const Text('导入订阅'),
-        ),
-      ])),
       TextButton(
         onPressed: () => Navigator.of(context)
             .push(MaterialPageRoute<void>(builder: (_) => const ToolsView())),
