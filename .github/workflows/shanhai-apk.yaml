@@ -28,13 +28,20 @@ jobs:
 
           about = Path('app/lib/views/about.dart')
           source = about.read_text()
+          # The pinned upstream About page may reference the app mark through
+          # a generated asset accessor or a differently named image file.
+          # Match only an image asset call whose argument identifies the app
+          # icon/logo; leave unrelated About-page illustrations untouched.
           source, count = re.subn(
-              r"""Image[.]asset[(]\s*['"]assets/images/icon[.]png['"][\s\S]*?[)]""",
+              r"""(?:Image|SvgPicture)[.]asset[(](?:(?![)]).){0,500}?(?:icon|logo|app)[^)]*[)]""",
               "const SizedBox.shrink()",
               source,
               count=1,
+              flags=re.IGNORECASE | re.DOTALL,
           )
           if count != 1:
+              candidates = re.findall(r"""(?:Image|SvgPicture)[.]asset[(][^)]*[)]""", source, re.DOTALL)
+              print("About page image asset calls:", candidates)
               raise SystemExit('Could not locate the About page app logo safely')
           about.write_text(source)
           print('Removed the upstream app logo from the About page')
