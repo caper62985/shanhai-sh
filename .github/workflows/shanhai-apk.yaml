@@ -2,7 +2,7 @@ name: shanhai-apk
 on:
   workflow_dispatch:
   push:
-    branches: [fix/0415-subscription-node-count]
+    branches: [fix/0415-subscription-node-count, work/0415-shanhai-ui-refresh]
 permissions:
   contents: read
 jobs:
@@ -34,7 +34,7 @@ jobs:
           pubspec_path = Path('pubspec.yaml')
           pubspec, version_count = re.subn(
               r'(?m)^version:.*$',
-              'version: 2026.12.26+2026130417',
+              'version: 12.28.${{ github.run_number }}+20261228${{ github.run_number }}',
               pubspec_path.read_text(),
               count=1,
           )
@@ -52,7 +52,7 @@ jobs:
           lines[index] = indent + 'applicationId = "ci.xyz.shanhai.app"'
           gradle_path.write_text('\n'.join(lines) + '\n')
           Path('env.json').write_text(json.dumps({'APP_ENV': 'pre'}) + chr(10))
-          print('Configured ci.xyz.shanhai.app, versionName 2026.12.26.1, versionCode 2026130417')
+          print(f"Configured ci.xyz.shanhai.app, versionName 12.28.${{ github.run_number }}, versionCode 20261228${{ github.run_number }}")
           PY
           mkdir -p dist
       - uses: actions/setup-java@v4
@@ -150,7 +150,7 @@ jobs:
         run: |
           set -euo pipefail
           flutter build apk --release --split-per-abi --target-platform android-arm64 --build-name 2026.12.26.1 --build-number 2026130417 --dart-define-from-file=env.json --dart-define=DEVELOPER=false --verbose
-          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Shanhai-2026.12.26.1-arm64-v8a.apk
+          cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk dist/Shanhai-12.28.${{ github.run_number }}-arm64-v8a.apk
       - name: Verify the exact APK and write SHA-256
         id: verify
         shell: bash
@@ -193,7 +193,7 @@ jobs:
           aapt = sorted(candidates)[-1]
           badging = subprocess.check_output([aapt, 'dump', 'badging', apk], text=True)
           line = next((line for line in badging.splitlines() if line.startswith('package: ')), '')
-          wanted_prefix = "package: name='ci.xyz.shanhai.app' versionCode='2026130417' versionName='2026.12.26.1'"
+          wanted_prefix = f"package: name='ci.xyz.shanhai.app' versionCode='20261228${{ github.run_number }}' versionName='12.28.${{ github.run_number }}'"
           if not line.startswith(wanted_prefix):
               raise SystemExit(f'Unexpected package/version metadata: {line}')
           native_code = next((line for line in badging.splitlines() if line.startswith('native-code: ')), '')
@@ -204,8 +204,8 @@ jobs:
           sha=$(sha256sum "$apk" | awk '{print $1}')
           {
             echo "apk=$apk"
-            echo 'versionCode=2026130417'
-            echo 'versionName=2026.12.26.1'
+            echo 'versionCode=20261228${{ github.run_number }}'
+            echo 'versionName=12.28.${{ github.run_number }}'
             echo 'package=ci.xyz.shanhai.app'
             echo 'abi=arm64-v8a'
             echo "sha256=$sha"
