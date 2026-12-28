@@ -84,8 +84,7 @@ class _ShanhaiViewState extends State<ShanhaiView> {
           const Text(
             '说明：第一版为本地开关占位，购买与账号系统后续接入；'
             '节点与订阅在「节点 / 订阅」页导入测试配置后使用。\n\n'
-            '开源声明：本应用基于 FlClash（Concord 内核）二次开发，'
-            '遵循 GNU GPL-3.0 许可证，源代码与许可证随项目保留。',
+            '开源声明：本应用遵循 GNU GPL-3.0 许可证，源代码与许可证随项目保留。',
             style: TextStyle(fontSize: 14, height: 1.6),
           ),
         ],
